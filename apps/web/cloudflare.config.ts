@@ -28,6 +28,7 @@ export default defineConfig({
       OPENROUTER_API_KEY: bindings.secret(),
       GOOGLE_CLIENT_ID: bindings.secret(),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
+      CF_VERSION_METADATA: bindings.versionMetadata(),
     },
   }),
 });

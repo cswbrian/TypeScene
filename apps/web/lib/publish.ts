@@ -69,22 +69,11 @@ async function dimensions(file: FormDataEntryValue | null) {
 }
 
 async function validCrop(file: FormDataEntryValue, w: number, h: number) {
-  if (!(file instanceof File) || file.type !== "image/png" || file.size < 45 || file.size > MAX_CROP_BYTES) {
-    return false;
-  }
-  const data = new DataView(await file.slice(0, 24).arrayBuffer());
-  if (
-    data.getUint32(0) !== 0x89504e47 ||
-    data.getUint32(4) !== 0x0d0a1a0a ||
-    data.getUint32(12) !== 0x49484452
-  ) {
-    return false;
-  }
-  const pngW = data.getUint32(16);
-  const pngH = data.getUint32(20);
-  if (pngW < 1 || pngH < 1 || pngW > MAX_CROP_EDGE || pngH > MAX_CROP_EDGE) return false;
+  if (!(file instanceof File) || file.size < 1 || file.size > MAX_CROP_BYTES) return false;
+  const crop = await dimensions(file);
+  if (!crop || crop.width > MAX_CROP_EDGE || crop.height > MAX_CROP_EDGE) return false;
   // Crops may be sliced directly from the higher-res native photo; verify aspect ratio matches bbox within rounding.
-  return Math.abs(pngW * h - pngH * w) <= Math.max(w, h, pngW, pngH) * 3;
+  return Math.abs(crop.width * h - crop.height * w) <= Math.max(w, h, crop.width, crop.height) * 3;
 }
 
 async function validateSubmission(
@@ -313,7 +302,7 @@ export async function publish(
   const digest = await crypto.subtle.digest("SHA-256", await p.original.arrayBuffer());
   const id = Array.from(new Uint8Array(digest, 0, 8), n => n.toString(16).padStart(2, "0")).join("");
   const prefix = `photos/${id}`;
-  const keys = [`${prefix}/original.jpg`, `${prefix}/thumb.jpg`, ...p.crops.map((_, i) => `${prefix}/crops/${i}.png`)];
+  const keys = [`${prefix}/original.jpg`, `${prefix}/thumb.jpg`, ...p.crops.map((_, i) => `${prefix}/crops/${i}.jpg`)];
   const duplicate = () => Response.json({ id }, { status: 409 });
   if (await DB.prepare("SELECT id FROM photos WHERE id=?").bind(id).first()) return duplicate();
 
@@ -434,7 +423,7 @@ export async function updatePhoto(
   crypto.getRandomValues(revBytes);
   const rev = Array.from(revBytes, b => b.toString(16).padStart(2, "0")).join("");
   const prefix = `photos/${photoId}/${rev}`;
-  const keys = [`${prefix}/original.jpg`, `${prefix}/thumb.jpg`, ...p.crops.map((_, i) => `${prefix}/crops/${i}.png`)];
+  const keys = [`${prefix}/original.jpg`, `${prefix}/thumb.jpg`, ...p.crops.map((_, i) => `${prefix}/crops/${i}.jpg`)];
 
   const statements = [
     DB.prepare(`
@@ -500,7 +489,7 @@ export async function updatePhoto(
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${photoId}`,
     ...new Set([...oldLabels, ...p.occurrences.map(o => o.label)]).values(),
-  ].map(x => (x.startsWith("/") ? x : `/glyphs/${encodeURIComponent(x)}`)));
+  ].map(x => (x.startsWith("/") ? x : `/glyphs/${encodeURIComponent(x)}`)), getAppEnv().CF_VERSION_METADATA?.id);
 
   return Response.json({ id: photoId, status: existing.status }, { status: 200 });
 }
@@ -567,7 +556,7 @@ export async function deletePhoto(
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${photoId}`,
     ...[...new Set(labels)].map(l => `/glyphs/${encodeURIComponent(l)}`),
-  ]);
+  ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }
 
@@ -619,6 +608,6 @@ export async function deleteGlyph(
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${row.photo_id}`,
     `/glyphs/${encodeURIComponent(row.label)}`,
-  ]);
+  ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }

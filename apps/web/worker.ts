@@ -1,5 +1,5 @@
 import vinextHandler from "vinext/server/fetch-handler";
-import { hasSessionCookie, isCacheablePublicPath } from "./lib/cache";
+import { hasSessionCookie, isCacheablePublicPath, publicCacheRequest } from "./lib/cache";
 
 const PUBLIC_HTML_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=86400";
 
@@ -18,7 +18,8 @@ export default {
     }
 
     const cache = typeof caches !== "undefined" ? (caches as unknown as { default?: Cache }).default : undefined;
-    const cacheKey = new Request(url.toString(), { method: "GET" });
+    const versionId = (env as { CF_VERSION_METADATA?: { id?: string } }).CF_VERSION_METADATA?.id;
+    const cacheKey = publicCacheRequest(url.toString(), versionId);
     if (cache) {
       const hit = await cache.match(cacheKey);
       if (hit) return hit;

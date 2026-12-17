@@ -183,21 +183,6 @@ main {
   text-decoration: underline;
 }
 
-.photo-caption {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-top: 0.6rem;
-  font-size: clamp(0.8rem, 1.1vw, 1rem);
-  font-variant-numeric: tabular-nums;
-}
-
-.photo-caption [aria-hidden] {
-  color: var(--vermilion);
-  font-size: 1.25em;
-}
-
 .character-page,
 .photo-page {
   display: grid;
@@ -412,10 +397,14 @@ main {
   font: 700 1.4rem "Noto Serif TC", serif;
 }
 
+.glyph-grid-item > a {
+  display: block;
+}
+
 .glyph-grid img {
+  display: block;
   width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
+  height: auto;
 }
 
 .character-wall {
@@ -520,6 +509,23 @@ main {
   color: var(--ink);
 }
 
+.specimen-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.specimen-meta svg {
+  width: 0.95em;
+  height: 0.95em;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .browse-page {
   max-width: 1100px;
   margin: 0 auto;
@@ -603,8 +609,8 @@ main {
 }
 
 .glyph-font-tag {
-  display: inline-block;
-  margin-top: 0.25rem;
+  display: block;
+  margin-top: 0.15rem;
   font: 0.78rem/1.4 sans-serif;
   color: var(--muted);
 }

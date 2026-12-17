@@ -5,7 +5,7 @@ import { canonicalUrl } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "類別｜字景 TypeScene",
-  description: "依招牌店面、建築門額、霓虹燈、立體雕刻等場景與工藝瀏覽中文字體相片檔案。",
+  description: "依招牌店面、建築門額、霓虹燈、鑼機字等場景與工藝瀏覽中文字體相片檔案。",
   alternates: { canonical: canonicalUrl("/categories") },
 };
 

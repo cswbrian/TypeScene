@@ -38,7 +38,8 @@
     "types": "cf workers types",
     "test": "node --experimental-strip-types --test lib/*.test.ts app/collect/*.test.ts scripts/*.test.ts",
     "rescan": "NODE_OPTIONS=--experimental-strip-types node scripts/rescan-attributes.ts",
-    "batch-collect": "NODE_OPTIONS=--experimental-strip-types node scripts/batch-collect.ts"
+    "batch-collect": "NODE_OPTIONS=--experimental-strip-types node scripts/batch-collect.ts",
+    "convert-crops": "NODE_OPTIONS=--experimental-strip-types node scripts/convert-crops.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

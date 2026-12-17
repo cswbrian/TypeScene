@@ -53,6 +53,27 @@ test("detectCharacters upgrades deprecated model slug and parses character boxes
   assert.equal(result.boxes[0].font_type, "beiwei");
 });
 
+test("detectCharacters keeps router-engrave as a craft category", async () => {
+  const mockFetch = (async () =>
+    Response.json({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            category_slugs: ["architecture", "router-engrave"],
+            items: [{ text: "緊", font_type: "heiti", weight: 0.9, box_2d: [100, 200, 300, 400] }],
+          }),
+        },
+      }],
+    })) as typeof fetch;
+
+  const result = await detectCharacters({
+    jpeg: new Uint8Array([0xff, 0xd8]),
+    apiKey: "test-key",
+    fetchImpl: mockFetch,
+  });
+  assert.deepEqual(result.category_slugs, ["architecture", "router-engrave"]);
+});
+
 test("detectCharacters falls back to Qwen VL when primary model fails", async () => {
   const calledModels: string[] = [];
   const mockFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
@@ -81,4 +102,18 @@ test("detectCharacters falls back to Qwen VL when primary model fails", async ()
   assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL, FALLBACK_VISION_MODEL]);
   assert.equal(result.category_slug, "");
   assert.equal(result.boxes[0].text, "龍");
+});
+
+test("OpenRouter errors keep a short response body for logs", async () => {
+  const mockFetch = (async () =>
+    new Response('{"error":{"message":"This model is not available in your region."}}', { status: 403 })) as typeof fetch;
+  await assert.rejects(
+    () => detectCharacters({
+      jpeg: new Uint8Array([0xff, 0xd8]),
+      apiKey: "test-key",
+      fallbackModel: "",
+      fetchImpl: mockFetch,
+    }),
+    /OpenRouter returned 403.*not available in your region/,
+  );
 });

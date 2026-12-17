@@ -11,6 +11,7 @@ export const VISION_CATEGORIES = [
   "lightbox-acrylic",
   "carved-3d",
   "hand-painted",
+  "router-engrave",
 ] as const;
 
 export const DEFAULT_VISION_MODEL = "google/gemini-3.8-flash";
@@ -26,7 +27,7 @@ Measure the actual position of each character, even for vertical or right-to-lef
 and flourishes with a small margin. Do not divide a sign into equal strips.
 Preserve variants and Traditional or Simplified forms. Leave uncertain text empty.
 Classify each character's font_type from: ${FONT_TYPE_SLUGS.join(", ")} (kaishu=regular brush, beiwei=sharp angular wedge stele signboard script, lishu=wide clerical wave script, xingcao=running/cursive, zhuanshu=seal script, songming=serif Song/Ming, heiti=squared sans-serif/stencil gothic, yuanti=rounded monoline/neon tube, meishuzi=decorative/vernacular art lettering). Omit font_type if uncertain.
-Suggest 1 to 3 category_slugs for the photograph (combine context + craft when applicable, e.g. ["shop-signs","neon"]): ${VISION_CATEGORIES.join(", ")}.
+Suggest 1 to 3 category_slugs for the photograph (combine context + craft when applicable, e.g. ["shop-signs","neon"]; router-engrave=Hong Kong 鑼機 routed acrylic plaque lettering): ${VISION_CATEGORIES.join(", ")}.
 Return only JSON: {"category_slugs":["shop-signs","neon"],"items":[{"text":"字","group":"字景","font_type":"beiwei","weight":0.9,"box_2d":[ymin,xmin,ymax,xmax]}]}.
 Coordinates are integers from 0 to 1000 relative to the whole image. If none, use an empty items array.`;
 
@@ -110,7 +111,8 @@ async function callOpenRouter(params: {
     }),
   });
   if (!response.ok) {
-    throw new Error(`OpenRouter returned ${response.status} for ${params.model}`);
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 240);
+    throw new Error(`OpenRouter returned ${response.status} for ${params.model}${detail ? `: ${detail}` : ""}`);
   }
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[] };
   const content = result.choices?.[0]?.message?.content;
@@ -132,6 +134,10 @@ async function callOpenRouter(params: {
   return { boxes, category_slugs, category_slug: category_slugs[0] ?? "" };
 }
 
+function logVision(event: "vision_ok" | "vision_fail" | "vision_fallback", fields: Record<string, unknown>) {
+  console.log(JSON.stringify({ event, ...fields }));
+}
+
 export async function detectCharacters(params: {
   jpeg: Uint8Array;
   apiKey: string;
@@ -143,12 +149,50 @@ export async function detectCharacters(params: {
   const primary = resolveVisionModel(params.model);
   const fallback = params.fallbackModel === undefined ? FALLBACK_VISION_MODEL : params.fallbackModel?.trim() || "";
   const base64Jpeg = uint8ToBase64(params.jpeg);
+  const started = Date.now();
+  const bytes = params.jpeg.byteLength;
 
   try {
-    return await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: primary, fetchImpl });
+    const result = await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: primary, fetchImpl });
+    logVision("vision_ok", { model: primary, boxes: result.boxes.length, bytes, ms: Date.now() - started });
+    return result;
   } catch (primaryErr) {
-    if (!fallback || fallback === primary) throw primaryErr;
-    console.warn(`Primary vision model (${primary}) failed; retrying with ${fallback}.`, primaryErr);
-    return await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: fallback, fetchImpl });
+    if (!fallback || fallback === primary) {
+      logVision("vision_fail", {
+        model: primary,
+        bytes,
+        ms: Date.now() - started,
+        error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+      });
+      throw primaryErr;
+    }
+    logVision("vision_fallback", {
+      primary,
+      fallback,
+      bytes,
+      ms: Date.now() - started,
+      error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+    });
+    try {
+      const result = await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: fallback, fetchImpl });
+      logVision("vision_ok", {
+        model: fallback,
+        via: "fallback",
+        primary,
+        boxes: result.boxes.length,
+        bytes,
+        ms: Date.now() - started,
+      });
+      return result;
+    } catch (fallbackErr) {
+      logVision("vision_fail", {
+        primary,
+        fallback,
+        bytes,
+        ms: Date.now() - started,
+        error: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+      });
+      throw fallbackErr;
+    }
   }
 }

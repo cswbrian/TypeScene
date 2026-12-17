@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasSessionCookie, isCacheablePublicPath } from "./cache.ts";
+import { hasSessionCookie, isCacheablePublicPath, publicCacheRequest } from "./cache.ts";
 
 test("isCacheablePublicPath matches public gallery and browse routes only", () => {
   assert.equal(isCacheablePublicPath("/"), true);
@@ -14,6 +14,14 @@ test("isCacheablePublicPath matches public gallery and browse routes only", () =
   assert.equal(isCacheablePublicPath("/collect"), false);
   assert.equal(isCacheablePublicPath("/api/auth/me"), false);
   assert.equal(isCacheablePublicPath("/api/collect"), false);
+});
+
+test("publicCacheRequest keys HTML by worker version so deploys miss stale asset hashes", () => {
+  assert.equal(publicCacheRequest("https://typescene.monsoonclub.co/").url, "https://typescene.monsoonclub.co/");
+  assert.equal(
+    publicCacheRequest("https://typescene.monsoonclub.co/?sort=popular", "abc").url,
+    "https://typescene.monsoonclub.co/?sort=popular&__cv=abc",
+  );
 });
 
 test("hasSessionCookie detects session or signed-in hint cookies", () => {

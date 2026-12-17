@@ -40,7 +40,8 @@ test("image helpers cap edges and keep crop aspect", async () => {
   assert.equal(Math.max(thumbMeta.width ?? 0, thumbMeta.height ?? 0), 800);
 
   const crop = await exportCrop(wide, [100, 50, 400, 200]);
-  assert.equal(crop[0], 0x89);
+  assert.equal(crop[0], 0xff);
+  assert.equal(crop[1], 0xd8);
   const cropMeta = await sharp(crop).metadata();
   assert.ok((cropMeta.width ?? 0) <= 800 && (cropMeta.height ?? 0) <= 800);
   assert.ok(Math.abs((cropMeta.width ?? 0) * 200 - (cropMeta.height ?? 0) * 400) <= 800 * 3);
@@ -62,7 +63,8 @@ test("image helpers cap edges and keep crop aspect", async () => {
   assert.ok(cappedThumb.byteLength <= 1_000_000);
   const cappedCrop = await exportCrop(huge, [0, 0, 4000, 3000]);
   assert.ok(cappedCrop.byteLength <= 2_000_000);
-  assert.equal(cappedCrop[0], 0x89);
+  assert.equal(cappedCrop[0], 0xff);
+  assert.equal(cappedCrop[1], 0xd8);
 
   const dir = await mkdtemp(path.join(tmpdir(), "typescene-photo-"));
   try {

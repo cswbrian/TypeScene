@@ -29,7 +29,7 @@ import {
   LOW_RES_PX,
   type CropQuality,
 } from "./quality";
-import { warnIfSaving } from "./save-lock";
+import { leaveToPhoto, warnIfSaving } from "./save-lock";
 import { formatCameraSummary } from "@/lib/exif";
 import PlaceMap from "../place-map";
 import PhotoBoard from "./photo-board";
@@ -439,7 +439,7 @@ function Workspace({ photo, source, choices, change, draft }: {
       data.set("thumb", await encode(draw(originalCanvas, [0, 0, originalCanvas.width, originalCanvas.height], 800), "image/jpeg"), "thumb.jpg");
       // Slice character crops directly from the native photo to preserve full sensor resolution.
       for (const b of selected) {
-        data.append("crop", await encode(draw(photo, crop(b), MAX_CROP_EDGE), "image/png"), "crop.png");
+        data.append("crop", await encode(draw(photo, crop(b), MAX_CROP_EDGE), "image/jpeg"), "crop.jpg");
       }
       const response = await fetch(draft ? `/api/photos/${draft.id}` : "/api/collect", {
         method: draft ? "PATCH" : "POST",
@@ -461,7 +461,7 @@ function Workspace({ photo, source, choices, change, draft }: {
         return;
       }
       leaving = true;
-      window.location.assign(`/photos/${result.id}`);
+      leaveToPhoto(window, result.id);
     } catch {
       setStatus(draft ? "無法儲存。你的選取仍在。請再試一次。" : "無法發佈。你的選取仍在。請再試一次。");
     } finally {
@@ -563,9 +563,6 @@ function Workspace({ photo, source, choices, change, draft }: {
           </div>
           <div className="actions">
             <button type="button" onClick={back}>← 返回</button>
-            {boxes.some(b => b.id === edit.id) && (
-              <button type="button" onClick={() => { select([edit.id], true); back(); }}>取消選取</button>
-            )}
             <button type="button" className="primary" onClick={finish}
               disabled={!edit.text.trim() || Array.from(edit.text.trim()).length !== 1}>完成</button>
           </div>
@@ -870,7 +867,7 @@ export default function Collect() {
       <h1 className="sr-only">收集文字</h1>
       <section className="choose-photo">
         <div>
-          <h2>登入後即可分享你發現的字</h2>
+          <h2>登入後即可分享你發現的文字</h2>
           <p>使用 Google 帳戶登入，即可上載街頭招牌、店舖字樣與日常文字，一同豐富字景檔案。</p>
           {authConfigured ? (
             <a className="primary-link" href="/api/auth/google">使用 Google 登入 →</a>
@@ -892,13 +889,13 @@ export default function Collect() {
       <h1 className="sr-only">收集文字</h1>
       <section className="choose-photo">
         <div>
-          <h2>分享你發現的字</h2>
-          <p>從街頭招牌、店舖招牌到日常生活中的文字，分享那些吸引你的字體與書寫。我們特別歡迎書法、手寫字及具有藝術特色的字體。一般電腦排版字體則不在本網站的主要收錄範圍內。</p>
+          <h2>分享你發現的文字</h2>
+          <p>收錄街頭招牌與日常文字。歡迎上傳書法、手寫字、舊印刷體、早期霓虹燈字及美術設計字；現代通用電腦字體恕不收錄。</p>
           <input ref={picker} hidden type="file" accept="image/jpeg,image/png,image/webp"
             onChange={e => { if (e.target.files?.[0]) open(e.target.files[0]); e.target.value = ""; }} />
           <button disabled={status === "正在開啟相片……"} className="primary" onClick={() => picker.current?.click()}>揀選相片 ↗</button>
           <p className="fine">上載相片後，AI 會自動辨識當中的文字。經你確認後，這些文字便會收錄到本站的字體檔案中。</p>
-          <p className="fine">系統亦會自動讀取相片的 EXIF 資料（拍攝日期、相機資訊及 GPS 位置）；你可在提交前移除精確位置。</p>
+          <p className="fine">系統亦會自動讀取相片的 EXIF 資料（拍攝日期、相機資訊及 GPS 位置）。</p>
           {!choices.ai.unlimited && (
             <p className="fine">{`今日 AI 額度：${choices.ai.used}/${choices.ai.limit}`}</p>
           )}

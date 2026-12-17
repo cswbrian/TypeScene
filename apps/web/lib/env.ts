@@ -12,6 +12,7 @@ export type AppEnv = typeof env & {
   AI_DAILY_LIMIT?: string;
   UPLOAD_DAILY_LIMIT?: string;
   REQUIRE_MODERATION?: string;
+  CF_VERSION_METADATA?: { id: string };
 };
 
 export function getAppEnv(): AppEnv {

@@ -14,12 +14,25 @@ export function hasSessionCookie(cookieHeader: string | null): boolean {
   );
 }
 
-export async function purgePublicPaths(origin: string | undefined, paths: string[]): Promise<void> {
+export function publicCacheRequest(url: string, versionId?: string): Request {
+  if (!versionId) return new Request(url, { method: "GET" });
+  const keyed = new URL(url);
+  keyed.searchParams.set("__cv", versionId);
+  return new Request(keyed.toString(), { method: "GET" });
+}
+
+export async function purgePublicPaths(
+  origin: string | undefined,
+  paths: string[],
+  versionId?: string,
+): Promise<void> {
   if (!origin || typeof caches === "undefined") return;
   const cache = (caches as unknown as { default?: Cache }).default;
   if (!cache) return;
   const base = origin.replace(/\/+$/, "");
   await Promise.all(
-    paths.map((p) => cache.delete(new Request(`${base}${p.startsWith("/") ? p : `/${p}`}`)).catch(() => false)),
+    paths.map((p) =>
+      cache.delete(publicCacheRequest(`${base}${p.startsWith("/") ? p : `/${p}`}`, versionId)).catch(() => false),
+    ),
   );
 }

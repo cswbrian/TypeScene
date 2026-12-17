@@ -17,9 +17,10 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   t.after(() => mf.dispose());
   const DB = await mf.getD1Database("DB");
   const IMAGES = await mf.getR2Bucket("IMAGES");
-  const schema = await readFile(new URL("../../packages/db/migrations/0001_init.sql", import.meta.url), "utf8");
-  await DB.exec(schema.replace(/--.*$/gm, "").replace(/\s+/g, " ").replaceAll(";", ";\n").trim());
-  await DB.exec("ALTER TABLE photos ADD COLUMN city_key TEXT; ALTER TABLE photos ADD COLUMN metadata_json TEXT;");
+  for (const name of ["0001_init.sql", "0002_city_key.sql", "0003_auth_and_quotas.sql", "0004_scale_and_browse.sql", "0005_fonts_and_categories.sql"]) {
+    const schema = await readFile(new URL(`../../packages/db/migrations/${name}`, import.meta.url), "utf8");
+    await DB.exec(schema.replace(/--.*$/gm, "").replace(/\s+/g, " ").replaceAll(";", ";\n").trim());
+  }
   const data = new FormData();
   data.set("licence_slug", "all-rights-reserved");
   data.set("category_slug", "shop-signs");
@@ -27,12 +28,17 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   for (const name of ["original", "thumb"]) data.set(name, new Blob([jpeg], { type: "image/jpeg" }));
   const first = { label: "髪", ocr_raw_char: "髮", cluster_id: 1, cluster_label: "麗星髪廊", bbox: [1, 1, 1, 1] };
   const second = { ...first, cluster_id: 2, ocr_raw_char: "", bbox: [0, 0, 1, 1] };
-  for (const _ of [first, second]) data.append("crop", new Blob([png], { type: "image/png" }));
+  for (const _ of [first, second]) data.append("crop", new Blob([jpeg], { type: "image/jpeg" }));
   const save = () => publish(data, { DB, IMAGES }, "founder");
   data.set("occurrences", JSON.stringify([first, { ...second, bbox: [2, 0, 1, 1] }]));
   assert.equal((await save()).status, 400);
   assert.equal((await IMAGES.list()).objects.length, 0);
   data.set("occurrences", JSON.stringify([first, second]));
+  data.delete("crop");
+  for (const _ of [first, second]) data.append("crop", new Blob([png], { type: "image/png" }));
+  assert.equal((await save()).status, 400);
+  data.delete("crop");
+  for (const _ of [first, second]) data.append("crop", new Blob([jpeg], { type: "image/jpeg" }));
   data.set("date_photographed", "2026-02-29");
   assert.equal((await save()).status, 400);
   data.set("date_photographed", "2026-11-08");
@@ -56,6 +62,8 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   assert.equal(rows[0].recognition_status, "corrected");
   assert.equal(rows[0].bbox_x, 1);
   assert.equal(rows[1].cluster_id, 2);
+  assert.match(rows[0].r2_crop_key, /\/crops\/0\.jpg$/);
+  assert.match(rows[1].r2_crop_key, /\/crops\/1\.jpg$/);
   for (const key of [photo.r2_original_key, photo.r2_thumb_key, ...rows.map(r => r.r2_crop_key)]) {
     assert.ok(await IMAGES.head(key));
   }
@@ -73,7 +81,7 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   edited.set("date_photographed", "2026-12-01");
   edited.set("occurrences", JSON.stringify([second]));
   for (const name of ["original", "thumb"]) edited.set(name, new Blob([jpeg], { type: "image/jpeg" }));
-  edited.append("crop", new Blob([png], { type: "image/png" }));
+  edited.append("crop", new Blob([jpeg], { type: "image/jpeg" }));
   assert.equal((await updatePhoto(id, edited, { DB, IMAGES }, "stranger")).status, 403);
   assert.equal((await DB.prepare("SELECT date_photographed FROM photos WHERE id=?").bind(id).first()).date_photographed, "2026-11-08");
   assert.equal((await IMAGES.list()).objects.length, 3);

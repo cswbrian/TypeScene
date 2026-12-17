@@ -82,7 +82,7 @@ export async function exportThumb(originalJpeg: Uint8Array): Promise<Uint8Array>
   return (await jpegUnder(originalJpeg, THUMB_EDGE, THUMB_BYTES, "thumb")).jpeg;
 }
 
-async function cropPng(input: Uint8Array, bbox: [number, number, number, number], edge: number) {
+async function cropJpeg(input: Uint8Array, bbox: [number, number, number, number], edge: number) {
   const { width: iw, height: ih } = pixelSize(await sharp(input).metadata());
   const left = Math.max(0, Math.min(Math.max(0, iw - 1), Math.round(bbox[0])));
   const top = Math.max(0, Math.min(Math.max(0, ih - 1), Math.round(bbox[1])));
@@ -92,17 +92,21 @@ async function cropPng(input: Uint8Array, bbox: [number, number, number, number]
   const outW = Math.max(1, Math.round(width * scale));
   const outH = Math.max(1, Math.round(height * scale));
   return new Uint8Array(
-    await sharp(input).rotate().extract({ left, top, width, height }).resize(outW, outH, { fit: "fill" }).png({ compressionLevel: 9 }).toBuffer(),
+    await sharp(input).rotate().extract({ left, top, width, height }).resize(outW, outH, { fit: "fill" }).jpeg({ quality: 92, mozjpeg: false }).toBuffer(),
   );
 }
 
 export async function exportCrop(input: Uint8Array, bbox: [number, number, number, number]): Promise<Uint8Array> {
   let edge = CROP_EDGE;
-  let png = await cropPng(input, bbox, edge);
-  while (png.byteLength > CROP_BYTES) {
+  let jpeg = await cropJpeg(input, bbox, edge);
+  while (jpeg.byteLength > CROP_BYTES) {
     if (edge <= 32) throw new Error(`crop exceeds ${CROP_BYTES} bytes`);
     edge = Math.max(32, Math.round(edge * 0.8));
-    png = await cropPng(input, bbox, edge);
+    jpeg = await cropJpeg(input, bbox, edge);
   }
-  return png;
+  return jpeg;
+}
+
+export async function cropToJpeg(input: Uint8Array): Promise<Uint8Array> {
+  return (await jpegUnder(input, CROP_EDGE, CROP_BYTES, "crop")).jpeg;
 }

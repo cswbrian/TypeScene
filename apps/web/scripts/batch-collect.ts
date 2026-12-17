@@ -290,7 +290,7 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
     for (const row of picked.rows) {
       const [x, y, w, h] = row.bbox;
       const crop = await exportCrop(bytes, [x * sx, y * sy, w * sx, h * sy]);
-      form.append("crop", new File([Buffer.from(crop)], "crop.png", { type: "image/png" }));
+      form.append("crop", new File([Buffer.from(crop)], "crop.jpg", { type: "image/jpeg" }));
     }
     form.set("occurrences", JSON.stringify(picked.rows));
     if (Array.isArray(raw.category_slugs)) {
