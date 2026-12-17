@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { initialSuggestions, isFontTypeSlug, pixels, type Suggestion } from "../app/collect/boxes.ts";
 import { photoMetadata } from "../app/collect/metadata.ts";
 import { countryFromCityKey } from "../lib/exif.ts";
-import { postVision, resolveCookie, resolveOrigin } from "./http.ts";
-import { exportOriginal, readPhoto, visionJpeg } from "./image.ts";
+import sharp from "sharp";
+import { appHeaders, postVision, resolveCookie, resolveOrigin } from "./http.ts";
+import { exportCrop, exportOriginal, exportThumb, readPhoto, visionJpeg } from "./image.ts";
 
 const HAN = /^\p{Script=Han}\p{Variation_Selector}?$/u;
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic"]);
@@ -67,6 +68,19 @@ function identifyOccurrences(boxes: VisionBox[], width: number, height: number) 
   assert.equal(mapped.occurrences[1]?.font_type, null);
   assert.equal(identifyOccurrences([{ text: "A", x: 0, y: 0, w: 100, h: 100 }], 100, 100).status, "skipped");
   assert.equal(identifyOccurrences([], 100, 100).status, "skipped");
+  const picked = selectedForPublish([
+    { selected: false, label: "茶", bbox: [0, 0, 10, 10], cluster_id: 0, cluster_label: "" },
+    { selected: true, label: "茶", ocr_raw_char: "茶", bbox: [1, 2, 3, 4], cluster_id: 0, cluster_label: "茶", box_source: "vision", font_type: "kaishu" },
+  ]);
+  assert.equal(picked.ok && picked.rows.length, 1);
+  assert.equal(picked.ok && picked.rows[0]?.bbox[0], 1);
+  assert.equal(selectedForPublish([{ selected: true, label: "A", bbox: [1, 2, 3, 4], cluster_id: 0 }]).ok, false);
+  assert.equal(selectedForPublish([]).ok, false);
+  assert.equal(shouldSkipIdentify("identified", false), true);
+  assert.equal(shouldSkipIdentify("identified", true), false);
+  assert.equal(shouldSkipIdentify("published", true), true);
+  assert.equal(shouldSkipIdentify("duplicate", false), true);
+  assert.equal(shouldSkipIdentify("skipped", false), false);
 }
 
 function flag(argv: string[], name: string): string | undefined {
@@ -90,7 +104,50 @@ async function collectImages(dir: string, recursive: boolean): Promise<string[]>
   return out.sort();
 }
 
-async function skipExisting(file: string): Promise<boolean> {
+function shouldSkipIdentify(status: string | undefined, force: boolean) {
+  // published/duplicate stay put even with --force; that record is the upload.
+  if (status === "published" || status === "duplicate") return true;
+  return status === "identified" && !force;
+}
+
+type PublishRow = {
+  label: string;
+  ocr_raw_char: string;
+  bbox: [number, number, number, number];
+  cluster_id: number;
+  cluster_label: string;
+  box_source: "vision" | null;
+  font_type: string | null;
+};
+
+function selectedForPublish(occurrences: unknown): { ok: true; rows: PublishRow[] } | { ok: false; error: string } {
+  if (!Array.isArray(occurrences)) return { ok: false, error: "bad occurrences" };
+  const selected = occurrences.filter(row => row && typeof row === "object" && row.selected);
+  if (selected.length < 1 || selected.length > 40) return { ok: false, error: "need 1–40 selected Han labels" };
+  const rows: PublishRow[] = [];
+  for (const row of selected) {
+    const bbox = row.bbox;
+    if (
+      typeof row.label !== "string" || !HAN.test(row.label) ||
+      (row.ocr_raw_char != null && (typeof row.ocr_raw_char !== "string" || row.ocr_raw_char.length > 80)) ||
+      !Array.isArray(bbox) || bbox.length !== 4 || bbox.some(n => !Number.isSafeInteger(n)) ||
+      !Number.isSafeInteger(row.cluster_id) || row.cluster_id < 0 ||
+      (row.cluster_label != null && (typeof row.cluster_label !== "string" || row.cluster_label.length > 160))
+    ) return { ok: false, error: "bad occurrence" };
+    rows.push({
+      label: row.label,
+      ocr_raw_char: typeof row.ocr_raw_char === "string" ? row.ocr_raw_char : row.label,
+      bbox: [bbox[0], bbox[1], bbox[2], bbox[3]],
+      cluster_id: row.cluster_id,
+      cluster_label: typeof row.cluster_label === "string" ? row.cluster_label : "",
+      box_source: row.box_source === "vision" ? "vision" : null,
+      font_type: typeof row.font_type === "string" && row.font_type ? row.font_type : null,
+    });
+  }
+  return { ok: true, rows };
+}
+
+async function skipExisting(file: string, force: boolean): Promise<boolean> {
   const sidecar = `${file}.typescene.json`;
   let raw: string;
   try {
@@ -100,8 +157,7 @@ async function skipExisting(file: string): Promise<boolean> {
     throw error;
   }
   try {
-    const status = JSON.parse(raw)?.status;
-    return status === "published" || status === "duplicate";
+    return shouldSkipIdentify(JSON.parse(raw)?.status, force);
   } catch {
     console.error(`${path.basename(file)} sidecar is not JSON, skipped`);
     return true;
@@ -120,8 +176,8 @@ async function writeSidecar(file: string, body: unknown) {
   }
 }
 
-async function identifyFile(file: string, origin: string, cookie: string | undefined, licence: string) {
-  if (await skipExisting(file)) {
+async function identifyFile(file: string, origin: string, cookie: string | undefined, licence: string, force: boolean) {
+  if (await skipExisting(file, force)) {
     console.log(`${path.basename(file)} skip`);
     return;
   }
@@ -156,10 +212,11 @@ async function identify(argv: string[]) {
   const licence = flag(argv, "--licence") ?? "cc-by-nc-4.0";
   const origin = resolveOrigin(argv);
   const cookie = resolveCookie(argv);
+  const force = argv.includes("--force");
   const files = await collectImages(dir, argv.includes("--recursive"));
   for (const file of files) {
     try {
-      await identifyFile(file, origin, cookie, licence);
+      await identifyFile(file, origin, cookie, licence, force);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = Number(message.match(/^vision (\d+)$/)?.[1]);
@@ -172,11 +229,134 @@ async function identify(argv: string[]) {
   }
 }
 
+async function collectSidecars(dir: string, recursive: boolean): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (recursive) out.push(...await collectSidecars(full, true));
+      continue;
+    }
+    if (entry.isFile() && entry.name.endsWith(".typescene.json")) out.push(full);
+  }
+  return out.sort();
+}
+
+function orientedSize(meta: { width?: number; height?: number; orientation?: number }) {
+  const width = meta.width ?? 1;
+  const height = meta.height ?? 1;
+  return (meta.orientation ?? 1) >= 5 ? { width: height, height: width } : { width, height };
+}
+
+function textField(value: unknown) {
+  return typeof value === "string" ? value : "";
+}
+
+async function publishFile(sidecarPath: string, origin: string, cookie: string | undefined) {
+  const image = sidecarPath.slice(0, -".typescene.json".length);
+  const name = path.basename(image);
+  let raw: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(await readFile(sidecarPath, "utf8"));
+    if (!parsed || typeof parsed !== "object") throw new Error("bad sidecar");
+    raw = parsed;
+  } catch {
+    console.error(`${name} sidecar is not JSON, skipped`);
+    return;
+  }
+  if (raw.status === "published" || raw.status === "duplicate") {
+    console.log(`${name} skip`);
+    return;
+  }
+  if (raw.status !== "identified") return;
+
+  const picked = selectedForPublish(raw.occurrences);
+  if (!picked.ok) {
+    await writeSidecar(image, { ...raw, status: "error", error: picked.error });
+    console.error(`${name} ${picked.error}`);
+    return;
+  }
+
+  try {
+    const { bytes } = await readPhoto(image);
+    const original = await exportOriginal(bytes);
+    const thumb = await exportThumb(original.jpeg);
+    const oriented = orientedSize(await sharp(bytes).metadata());
+    const sx = oriented.width / original.width;
+    const sy = oriented.height / original.height;
+    const form = new FormData();
+    form.set("original", new File([original.jpeg], "original.jpg", { type: "image/jpeg" }));
+    form.set("thumb", new File([thumb], "thumb.jpg", { type: "image/jpeg" }));
+    for (const row of picked.rows) {
+      const [x, y, w, h] = row.bbox;
+      const crop = await exportCrop(bytes, [x * sx, y * sy, w * sx, h * sy]);
+      form.append("crop", new File([crop], "crop.png", { type: "image/png" }));
+    }
+    form.set("occurrences", JSON.stringify(picked.rows));
+    if (Array.isArray(raw.category_slugs)) {
+      for (const slug of raw.category_slugs) {
+        if (typeof slug === "string" && slug.trim()) form.append("category_slug", slug.trim());
+      }
+    }
+    form.set("licence_slug", textField(raw.licence_slug));
+    form.set("city", textField(raw.city));
+    form.set("city_key", textField(raw.city_key));
+    form.set("country", textField(raw.country));
+    if (typeof raw.date_photographed === "string" && raw.date_photographed) form.set("date_photographed", raw.date_photographed);
+    if (typeof raw.latitude === "number" && typeof raw.longitude === "number") {
+      form.set("lat", String(raw.latitude));
+      form.set("lng", String(raw.longitude));
+    }
+    if (raw.camera && typeof raw.camera === "object") form.set("metadata_json", JSON.stringify(raw.camera));
+
+    const response = await fetch(`${origin}/api/collect`, {
+      method: "POST",
+      headers: appHeaders(origin, cookie),
+      body: form,
+    });
+    const text = await response.text();
+    if (response.status === 401 || response.status === 403) {
+      console.error(`collect ${response.status}`);
+      process.exit(1);
+    }
+    if (response.status === 201 || response.status === 409) {
+      const id = JSON.parse(text)?.id;
+      if (typeof id !== "string" || !id) throw new Error(`collect ${response.status} missing id`);
+      const status = response.status === 201 ? "published" : "duplicate";
+      await writeSidecar(image, { ...raw, status, photo_id: id, error: null });
+      console.log(`${name} ${status} ${id}`);
+      return;
+    }
+    if (response.status === 400 || response.status === 413 || response.status === 429) {
+      await writeSidecar(image, { ...raw, status: "error", error: text.slice(0, 2000) });
+      console.error(`${name} ${response.status}`);
+      return;
+    }
+    console.error(`${name} collect ${response.status}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await writeSidecar(image, { ...raw, status: "error", error: message });
+    console.error(`${name} ${message}`);
+  }
+}
+
+async function publish(argv: string[]) {
+  const dir = flag(argv, "--dir");
+  if (!dir) throw new Error("--dir needs a value");
+  const origin = resolveOrigin(argv);
+  const cookie = resolveCookie(argv);
+  for (const sidecar of await collectSidecars(dir, argv.includes("--recursive"))) {
+    await publishFile(sidecar, origin, cookie);
+  }
+}
+
 async function main() {
   const argv = process.argv.slice(2);
-  if (argv.includes("--publish")) throw new Error("not implemented yet");
-  if (!argv.includes("--identify")) throw new Error("pass --identify");
-  await identify(argv);
+  const identifyMode = argv.includes("--identify");
+  const publishMode = argv.includes("--publish");
+  if (identifyMode === publishMode) throw new Error("pass --identify or --publish");
+  if (publishMode) await publish(argv);
+  else await identify(argv);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
