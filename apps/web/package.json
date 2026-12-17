@@ -37,7 +37,8 @@
     "db:migrate:remote": "NODE_OPTIONS=--experimental-strip-types cf d1 migrations apply 9ced668d-b870-4abd-8f5b-bbb0813569ab --dir ../../packages/db/migrations",
     "types": "cf workers types",
     "test": "node --experimental-strip-types --test lib/*.test.ts app/collect/*.test.ts scripts/*.test.ts",
-    "rescan": "NODE_OPTIONS=--experimental-strip-types node scripts/rescan-attributes.ts"
+    "rescan": "NODE_OPTIONS=--experimental-strip-types node scripts/rescan-attributes.ts",
+    "batch-collect": "NODE_OPTIONS=--experimental-strip-types node scripts/batch-collect.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
