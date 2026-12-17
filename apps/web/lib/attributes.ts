@@ -19,9 +19,9 @@ export async function updatePhotoAttributes(
   }
 
   const [occRes, catRes] = await Promise.all([
-    DB.prepare("SELECT id, font_type_slug, label FROM glyph_occurrences WHERE photo_id = ?")
+    DB.prepare("SELECT id, font_type_slug FROM glyph_occurrences WHERE photo_id = ?")
       .bind(photoId)
-      .all<{ id: number; font_type_slug: string | null; label: string }>(),
+      .all<{ id: number; font_type_slug: string | null }>(),
     DB.prepare(
       `SELECT c.id, c.slug, c.sort_order
        FROM photo_categories pc
@@ -34,19 +34,14 @@ export async function updatePhotoAttributes(
 
   const occurrences = new Map((occRes.results ?? []).map(row => [row.id, row]));
   const existing = catRes.results ?? [];
-  const fontUpdates: { id: number; font_type: string; previous: string | null; label: string }[] = [];
+  const fontUpdates: { id: number; font_type: string; previous: string | null }[] = [];
   const seen = new Set<number>();
   for (const font of input.fonts) {
-    if (!isFontTypeSlug(font.font_type)) return new Response("未知字體。", { status: 400 });
     const occurrence = occurrences.get(font.id);
     if (!occurrence || seen.has(font.id)) continue;
+    if (!isFontTypeSlug(font.font_type)) return new Response("未知字體。", { status: 400 });
     seen.add(font.id);
-    fontUpdates.push({
-      id: font.id,
-      font_type: font.font_type,
-      previous: occurrence.font_type_slug,
-      label: occurrence.label,
-    });
+    fontUpdates.push({ id: font.id, font_type: font.font_type, previous: occurrence.font_type_slug });
   }
 
   const requested = [...new Set(input.category_slugs.map(slug => slug.trim()).filter(Boolean))];
@@ -98,12 +93,8 @@ export async function updatePhotoAttributes(
     ...new Set(fontUpdates.flatMap(font => [font.previous, font.font_type]).filter((slug): slug is string => !!slug)),
   ];
   const categorySlugs = [...new Set([...existing.map(cat => cat.slug), ...resolved.map(cat => cat.slug)])];
-  const glyphPaths = [...new Set(fontUpdates.map(font => font.label))].map(
-    label => `/glyphs/${encodeURIComponent(label)}`,
-  );
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${photoId}`,
-    ...glyphPaths,
     "/fonts",
     ...fontSlugs.map(slug => `/fonts/${slug}`),
     "/categories",
