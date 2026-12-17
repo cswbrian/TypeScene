@@ -27,6 +27,8 @@ Concise reference for how TypeScene runs locally and how it is designed to run o
 3. Contributor reviews, adjusts, or draws character boxes manually, confirms metadata and licence, and submits multipart form data to `POST /api/collect`.
 4. [`publish`](../apps/web/lib/publish.ts) validates image headers, bounding boxes, and Han character labels, hashes the original JPEG (`SHA-256` prefix) for idempotent duplicate protection (`409`), uploads objects to R2 with rollback on failure, and writes `photos`, `glyphs`, and `glyph_occurrences` in a single D1 batch.
 
+Founder attribute backfill (`pnpm run rescan`) uses `PATCH /api/photos/:id/attributes` to fill missing fonts and categories and does not rewrite R2 objects. Batch collect (`pnpm run batch-collect`) reuses `POST /api/collect/characters` and `POST /api/collect`. Plan: [`2026-12-17-attribute-rescan-and-batch-collect.md`](superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md).
+
 ## 4. Roadmap to Production
 
 Active work is tracked in [`docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md`](superpowers/plans/2026-12-17-deployment-and-community-auth.md):
