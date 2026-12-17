@@ -1,7 +1,7 @@
 # Vision-led text recognition pipeline
 
 Date: 2026-11-11  
-Status: approved design (awaiting implementation)  
+Status: implemented  
 Related: [spec.md](../../../spec.md) §10, seed bench `data/out/bench/holistic-ocr-vs-vlm.md`
 
 ## Goal

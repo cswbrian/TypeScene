@@ -1,0 +1,14 @@
+# Copy to apps/web/.dev.vars (gitignored) for local Cloudflare Worker dev.
+# Never commit real secrets.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=google/gemini-3.8-flash
+OPENROUTER_FALLBACK_MODEL=qwen/qwen2.5-vl-72b-instruct
+APP_ORIGIN=http://localhost:5173
+AI_ENABLED=true
+AI_DAILY_LIMIT=30
+UPLOAD_DAILY_LIMIT=20
+REQUIRE_MODERATION=false
+# Optional once R2 public custom domain is attached:
+# MEDIA_BASE_URL=https://media.typescene.monsoonclub.co

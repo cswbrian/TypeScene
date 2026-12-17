@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import HeaderAccount from "./header-account";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "字景 / TypeScene",
+  description: "中文字體的社區檔案——每個字都有自己的故事。",
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="zh-Hant">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body>
+        <header className="site-header">
+          <Link href="/" className="brand">
+            <span className="brand-zh">
+              <span className="brand-zi">字</span>景
+            </span>
+            <span className="brand-en">
+              <span className="brand-type">Type</span>Scene
+            </span>
+          </Link>
+          <nav>
+            <Link href="/">圖庫</Link>
+            <Link href="/collect">收集</Link>
+            <HeaderAccount />
+          </nav>
+        </header>
+        {children}
+      </body>
+    </html>
+  );
+}

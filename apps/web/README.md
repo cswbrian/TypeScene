@@ -1,0 +1,40 @@
+# 字景 / TypeScene — Web App
+
+Next.js App Router on Cloudflare Workers via [vinext](https://github.com/cloudflare/vinext).
+
+## Bindings (`cloudflare.config.ts`)
+
+| Binding | Resource | Purpose |
+| --- | --- | --- |
+| `DB` | D1 `typescene` | Photos, glyphs, occurrences, users |
+| `IMAGES` | R2 `typescene-images` | Originals, thumbs, crops |
+| `ASSETS` | Workers static assets | Built client assets |
+
+Optional env vars:
+- `MEDIA_BASE_URL` — Public R2 custom domain (e.g. `https://media.typescene.monsoonclub.co`); defaults to `/api/media/*` when unset.
+
+Schema & migrations: [`packages/db/README.md`](../../packages/db/README.md).
+
+## Local Development
+
+```bash
+cd apps/web
+pnpm install
+pnpm approve-builds   # allow workerd build scripts if pnpm asks
+pnpm run db:migrate:local
+pnpm run dev
+```
+
+Health check: [http://localhost:5173/api/health](http://localhost:5173/api/health)
+
+## Tests & Build
+
+```bash
+pnpm run test
+pnpm exec tsc --noEmit
+pnpm run build
+```
+
+## Remote Deployment (Cloudflare)
+
+See [`docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md`](../../docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md) for the full production provisioning, auth, and deployment checklist.
