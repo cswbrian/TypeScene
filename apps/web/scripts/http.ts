@@ -9,7 +9,7 @@ export async function postVision(origin: string, jpeg: Uint8Array, cookie?: stri
   const response = await fetch(`${origin}/api/collect/characters`, {
     method: "POST",
     headers: { ...appHeaders(origin, cookie), "Content-Type": "image/jpeg" },
-    body: jpeg,
+    body: Buffer.from(jpeg),
   });
   if (!response.ok) throw new Error(`vision ${response.status}`);
   return response.json() as Promise<{

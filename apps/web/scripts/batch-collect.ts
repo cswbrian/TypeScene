@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { initialSuggestions, isFontTypeSlug, pixels, type Suggestion } from "../app/collect/boxes.ts";
 import { photoMetadata } from "../app/collect/metadata.ts";
 import { countryFromCityKey } from "../lib/exif.ts";
-import sharp from "sharp";
+import sharp from "./sharp.ts";
 import { appHeaders, postVision, resolveCookie, resolveOrigin } from "./http.ts";
 import { exportCrop, exportOriginal, exportThumb, readPhoto, visionJpeg } from "./image.ts";
 
@@ -285,12 +285,12 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
     const sx = oriented.width / original.width;
     const sy = oriented.height / original.height;
     const form = new FormData();
-    form.set("original", new File([original.jpeg], "original.jpg", { type: "image/jpeg" }));
-    form.set("thumb", new File([thumb], "thumb.jpg", { type: "image/jpeg" }));
+    form.set("original", new File([Buffer.from(original.jpeg)], "original.jpg", { type: "image/jpeg" }));
+    form.set("thumb", new File([Buffer.from(thumb)], "thumb.jpg", { type: "image/jpeg" }));
     for (const row of picked.rows) {
       const [x, y, w, h] = row.bbox;
       const crop = await exportCrop(bytes, [x * sx, y * sy, w * sx, h * sy]);
-      form.append("crop", new File([crop], "crop.png", { type: "image/png" }));
+      form.append("crop", new File([Buffer.from(crop)], "crop.png", { type: "image/png" }));
     }
     form.set("occurrences", JSON.stringify(picked.rows));
     if (Array.isArray(raw.category_slugs)) {

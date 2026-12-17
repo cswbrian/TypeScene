@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import sharp from "sharp";
+import sharp from "./sharp.ts";
 import { absoluteMediaUrl, resolveCookie, resolveOrigin } from "./http.ts";
 import { exportCrop, exportOriginal, exportThumb, readPhoto, visionJpeg } from "./image.ts";
 
