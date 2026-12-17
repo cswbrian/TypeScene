@@ -11,6 +11,7 @@
     "react": "latest",
     "react-dom": "latest",
     "react-server-dom-webpack": "^19.3.1",
+    "sharp": "^0.35.6",
     "vinext": "^1.4.6"
   },
   "devDependencies": {
@@ -35,7 +36,7 @@
     "db:migrate:local": "NODE_OPTIONS=--experimental-strip-types cf d1 migrations apply 9ced668d-b870-4abd-8f5b-bbb0813569ab --local --dir ../../packages/db/migrations",
     "db:migrate:remote": "NODE_OPTIONS=--experimental-strip-types cf d1 migrations apply 9ced668d-b870-4abd-8f5b-bbb0813569ab --dir ../../packages/db/migrations",
     "types": "cf workers types",
-    "test": "node --experimental-strip-types --test lib/*.test.ts app/collect/*.test.ts"
+    "test": "node --experimental-strip-types --test lib/*.test.ts app/collect/*.test.ts scripts/*.test.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
