@@ -47,6 +47,43 @@ test("mergeAttributes caps categories at 4 and keeps existing tags first", () =>
   assert.deepEqual(merged.category_slugs, ["shop-signs", "street-signs", "architecture", "neon"]);
 });
 
+test("matchOccurrences leaves IoU under 0.4 unmatched and skips below half", () => {
+  const low = matchOccurrences(
+    [{ id: 1, label: "連", bbox: [0, 0, 100, 100], font_type: null }],
+    [{ text: "連", x: 43, y: 0, w: 100, h: 100, font_type: "kaishu" }],
+    1000,
+    1000,
+  );
+  assert.ok(boxIou({ x: 0, y: 0, w: 100, h: 100 }, { x: 43, y: 0, w: 100, h: 100 }) < 0.4);
+  assert.deepEqual(low.matches, []);
+  assert.deepEqual(low.unmatchedOccurrenceIds, [1]);
+
+  const half = matchOccurrences(
+    [
+      { id: 1, label: "連", bbox: [0, 0, 100, 100], font_type: null },
+      { id: 2, label: "發", bbox: [500, 0, 100, 100], font_type: null },
+    ],
+    [{ text: "連", x: 0, y: 0, w: 100, h: 100, font_type: "kaishu" }],
+    1000,
+    1000,
+  );
+  assert.equal(half.matchRatio, 0.5);
+  assert.equal(half.skip, false);
+
+  const below = matchOccurrences(
+    [
+      { id: 1, label: "連", bbox: [0, 0, 100, 100], font_type: null },
+      { id: 2, label: "發", bbox: [200, 0, 100, 100], font_type: null },
+      { id: 3, label: "樓", bbox: [400, 0, 100, 100], font_type: null },
+    ],
+    [{ text: "連", x: 0, y: 0, w: 100, h: 100, font_type: "kaishu" }],
+    1000,
+    1000,
+  );
+  assert.equal(below.matches.length, 1);
+  assert.equal(below.skip, true);
+});
+
 test("pixelBoxToNorm maps stored pixel boxes onto 0-1000", () => {
   assert.deepEqual(pixelBoxToNorm([10, 20, 30, 40], 100, 200), { x: 100, y: 100, w: 300, h: 200 });
 });
@@ -57,4 +94,14 @@ test("photoNeedsRescan is true for missing fonts, empty categories, or no craft 
   assert.equal(photoNeedsRescan({ fonts: ["kaishu"], categories: [], craftSlugs: craft }), true);
   assert.equal(photoNeedsRescan({ fonts: ["kaishu"], categories: ["shop-signs"], craftSlugs: craft }), true);
   assert.equal(photoNeedsRescan({ fonts: ["kaishu"], categories: ["shop-signs", "neon"], craftSlugs: craft }), false);
+  assert.equal(photoNeedsRescan({
+    fonts: ["kaishu"],
+    categories: ["shop-signs", "street-signs", "architecture", "transit"],
+    craftSlugs: craft,
+  }), false);
+  assert.equal(photoNeedsRescan({
+    fonts: ["kaishu", null],
+    categories: ["shop-signs", "street-signs", "architecture", "transit"],
+    craftSlugs: craft,
+  }), true);
 });

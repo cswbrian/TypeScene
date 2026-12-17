@@ -95,5 +95,6 @@ export function photoNeedsRescan(params: {
 }): boolean {
   if (params.fonts.some(f => !f)) return true;
   if (params.categories.length === 0) return true;
+  if (params.categories.length >= MAX_CATEGORY_SLUGS) return false;
   return !params.categories.some(slug => params.craftSlugs.includes(slug));
 }
