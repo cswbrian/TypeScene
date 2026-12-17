@@ -52,6 +52,18 @@ test("image helpers cap edges and keep crop aspect", async () => {
   assert.equal(upright.width, 10);
   assert.equal(upright.height, 40);
 
+  const huge = new Uint8Array(await sharp({
+    create: { width: 4000, height: 3000, channels: 3, background: { r: 180, g: 40, b: 20 } },
+  }).png().toBuffer());
+  const capped = await exportOriginal(huge);
+  assert.ok(capped.jpeg.byteLength <= 10_000_000);
+  assert.ok(Math.max(capped.width, capped.height) <= 2400);
+  const cappedThumb = await exportThumb(capped.jpeg);
+  assert.ok(cappedThumb.byteLength <= 1_000_000);
+  const cappedCrop = await exportCrop(huge, [0, 0, 4000, 3000]);
+  assert.ok(cappedCrop.byteLength <= 2_000_000);
+  assert.equal(cappedCrop[0], 0x89);
+
   const dir = await mkdtemp(path.join(tmpdir(), "typescene-photo-"));
   try {
     const photo = path.join(dir, "a.jpg");

@@ -10,8 +10,11 @@ const execFileAsync = promisify(execFile);
 const VISION_EDGE = 1920;
 const VISION_BYTES = 5_000_000;
 const ORIGINAL_EDGE = 2400;
+const ORIGINAL_BYTES = 10_000_000;
 const THUMB_EDGE = 800;
+const THUMB_BYTES = 1_000_000;
 const CROP_EDGE = 800;
+const CROP_BYTES = 2_000_000;
 const RASTER = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
 // Callers run photoMetadata on these original bytes before re-encoding; sharp output drops EXIF.
@@ -54,35 +57,52 @@ async function sizedJpeg(input: Uint8Array, edge: number, quality: number) {
   return { jpeg, width, height };
 }
 
-export async function visionJpeg(input: Uint8Array): Promise<Uint8Array> {
+async function jpegUnder(input: Uint8Array, edge: number, cap: number, label: string) {
+  let limit = edge;
   let quality = 92;
-  let { jpeg } = await sizedJpeg(input, VISION_EDGE, quality);
-  while (jpeg.byteLength > VISION_BYTES && quality > 40) {
-    quality -= 8;
-    jpeg = (await sizedJpeg(input, VISION_EDGE, quality)).jpeg;
+  let result = await sizedJpeg(input, limit, quality);
+  while (result.jpeg.byteLength > cap) {
+    if (quality > 40) quality -= 8;
+    else if (limit > 32) limit = Math.max(32, Math.round(limit * 0.8));
+    else throw new Error(`${label} exceeds ${cap} bytes`);
+    result = await sizedJpeg(input, limit, quality);
   }
-  if (jpeg.byteLength > VISION_BYTES) throw new Error("vision jpeg exceeds 5MB");
-  return jpeg;
+  return result;
+}
+
+export async function visionJpeg(input: Uint8Array): Promise<Uint8Array> {
+  return (await jpegUnder(input, VISION_EDGE, VISION_BYTES, "vision jpeg")).jpeg;
 }
 
 export async function exportOriginal(input: Uint8Array): Promise<{ jpeg: Uint8Array; width: number; height: number }> {
-  return sizedJpeg(input, ORIGINAL_EDGE, 92);
+  return jpegUnder(input, ORIGINAL_EDGE, ORIGINAL_BYTES, "original");
 }
 
 export async function exportThumb(originalJpeg: Uint8Array): Promise<Uint8Array> {
-  return (await sizedJpeg(originalJpeg, THUMB_EDGE, 92)).jpeg;
+  return (await jpegUnder(originalJpeg, THUMB_EDGE, THUMB_BYTES, "thumb")).jpeg;
 }
 
-export async function exportCrop(input: Uint8Array, bbox: [number, number, number, number]): Promise<Uint8Array> {
+async function cropPng(input: Uint8Array, bbox: [number, number, number, number], edge: number) {
   const { width: iw, height: ih } = pixelSize(await sharp(input).metadata());
   const left = Math.max(0, Math.min(Math.max(0, iw - 1), Math.round(bbox[0])));
   const top = Math.max(0, Math.min(Math.max(0, ih - 1), Math.round(bbox[1])));
   const width = Math.max(1, Math.min(iw - left, Math.round(bbox[2])));
   const height = Math.max(1, Math.min(ih - top, Math.round(bbox[3])));
-  const scale = Math.min(1, CROP_EDGE / Math.max(width, height));
+  const scale = Math.min(1, edge / Math.max(width, height));
   const outW = Math.max(1, Math.round(width * scale));
   const outH = Math.max(1, Math.round(height * scale));
   return new Uint8Array(
-    await sharp(input).rotate().extract({ left, top, width, height }).resize(outW, outH, { fit: "fill" }).png().toBuffer(),
+    await sharp(input).rotate().extract({ left, top, width, height }).resize(outW, outH, { fit: "fill" }).png({ compressionLevel: 9 }).toBuffer(),
   );
+}
+
+export async function exportCrop(input: Uint8Array, bbox: [number, number, number, number]): Promise<Uint8Array> {
+  let edge = CROP_EDGE;
+  let png = await cropPng(input, bbox, edge);
+  while (png.byteLength > CROP_BYTES) {
+    if (edge <= 32) throw new Error(`crop exceeds ${CROP_BYTES} bytes`);
+    edge = Math.max(32, Math.round(edge * 0.8));
+    png = await cropPng(input, bbox, edge);
+  }
+  return png;
 }
