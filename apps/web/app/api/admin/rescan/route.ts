@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
+import { originalUrl } from "@/lib/db";
 import { getAppEnv } from "@/lib/env";
-import { buildMediaUrl } from "@/lib/media";
 import { photoNeedsRescan } from "@/lib/rescan";
 
 type PhotoRow = {
@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       id: photo.id,
       width: photo.width,
       height: photo.height,
-      original_url: buildMediaUrl(photo.r2_original_key, env.MEDIA_BASE_URL),
+      original_url: originalUrl(photo),
       category_slugs: categorySlugs,
       occurrences: occs.map(row => ({
         id: row.id,
