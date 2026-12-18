@@ -11,13 +11,14 @@ export default defineConfig({
     compatibilityFlags: ["nodejs_compat"],
     observability: {
       enabled: true,
-      traces: { enabled: true },
+      logs: { enabled: true, headSamplingRate: 0.1 },
+      traces: { enabled: true, headSamplingRate: 0.01 },
     },
     domains: ["typescene.monsoonclub.co"],
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
-      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*", "!/favicon.ico"],
     },
     env: {
       ASSETS: bindings.assets(),

@@ -45,9 +45,10 @@ pnpm run rescan -- --origin http://localhost:5173 --dry-run
 pnpm run rescan -- --origin http://localhost:5173
 
 # Batch collect local photos (identify → review sidecar → publish)
-pnpm run batch-collect -- --identify --dir "$HOME/Photos/TypeScene" --origin http://localhost:5173
+pnpm run batch-collect -- --identify --dir ../../inbox --origin http://localhost:5173
 # edit *.typescene.json then:
-pnpm run batch-collect -- --publish --dir "$HOME/Photos/TypeScene" --origin http://localhost:5173
+pnpm run batch-collect -- --publish --dir ../../inbox --origin http://localhost:5173
+# published and duplicate files move to ../../done
 ```
 
 ## Remote Deployment (Cloudflare)

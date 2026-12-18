@@ -1,8 +1,17 @@
-const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/contributors/", "/api/wall"];
+const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/contributors/", "/map", "/api/wall", "/api/map"];
 
 export function isCacheablePublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   return PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+}
+
+export function isCacheablePublicMethod(method: string): boolean {
+  return method === "GET" || method === "HEAD";
+}
+
+export function cacheHitResponse(cached: Response, method: string): Response {
+  if (method !== "HEAD") return cached;
+  return new Response(null, { status: cached.status, statusText: cached.statusText, headers: cached.headers });
 }
 
 export function hasSessionCookie(cookieHeader: string | null): boolean {

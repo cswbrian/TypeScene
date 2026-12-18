@@ -74,7 +74,7 @@
 }
 .collect .outline-box:focus-visible, .collect .outline-box:hover { outline: 2px solid white; z-index: 2; }
 .collect .outline-box[aria-pressed="true"], .collect .marquee {
-  outline: 2px solid var(--vermilion); background: #ff493614; z-index: 1;
+  outline: 2px solid var(--vermilion); background: #c8ff0114; z-index: 1;
 }
 .collect .outline-box span {
   position: absolute; top: -2px; right: -2px;
@@ -99,11 +99,18 @@
 .collect [data-corner$="e"] { right: -15px; }
 .collect [data-corner$="w"] { left: -15px; }
 .collect .outline-box :is([data-corner="ne"],[data-corner="sw"]) { cursor: nesw-resize; }
+.collect .outline-box :is([data-corner="n"],[data-corner="s"]) {
+  left: 50%; margin-left: -15px; cursor: ns-resize;
+}
+.collect .outline-box :is([data-corner="e"],[data-corner="w"]) {
+  top: 50%; margin-top: -15px; cursor: ew-resize;
+}
 .collect .photo-hint { min-height: 44px; }
-.collect .review { min-width: 0; border-top: 1px solid var(--line); }
+.collect .review { min-width: 0; }
+.collect .review p.fine { font-size: .75rem; line-height: 1.5; opacity: .72; margin: 0 0 .75rem; }
 .collect .recognizing {
   padding: .75rem 1rem; border-left: 3px solid var(--vermilion);
-  background: #ff493615;
+  background: #c8ff0115;
 }
 .collect .recognizing strong { display: block; font-size: 1.15rem; font-weight: 650; }
 .collect .recognizing span { color: var(--muted); }
@@ -134,6 +141,7 @@
   padding: 0; overflow: hidden;
 }
 .collect .tray-item { position: relative; }
+.collect .tray-item.is-editing { outline: 2px solid var(--vermilion); outline-offset: 1px; }
 .collect button.tray-edit { width: 100%; padding: 0; min-height: 0; font: inherit; }
 .collect button.tray-remove {
   position: absolute; top: 4px; right: 4px;
@@ -155,10 +163,12 @@
   stroke-linecap: round; stroke-linejoin: round; opacity: .55;
 }
 .collect .adjust canvas { max-height: 32dvh; margin-block: 1rem; }
+.collect .review.is-editing .adjust canvas { max-height: 16dvh; margin-block: .55rem; }
+.collect .review.is-editing .tray { max-height: 28dvh; }
 .collect .adjust h2 { margin-top: .7rem; }
 .collect .adjust label { display: flex; gap: 1rem; align-items: center; }
 .collect .adjust input { flex: 1; min-width: 0; font-size: 1.4rem; }
-.collect .actions { margin-top: 1rem; }
+.collect .actions { margin-top: 1rem; flex-wrap: wrap; gap: .4rem; }
 .collect .details { display: grid; gap: .8rem; margin-top: 1.2rem; }
 .collect .city-field { position: relative; }
 .collect .city-menu {
@@ -255,6 +265,7 @@
   .collect .adjust { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: .8rem; padding-block: 1rem; }
   .collect .adjust h2 { display: none; }
   .collect .adjust canvas { grid-row: span 2; margin: 0; }
+  .collect .review.is-editing .adjust canvas { max-height: none; }
   .collect .actions { margin: 0; }
 }
 
@@ -316,7 +327,7 @@
 }
 .collect .quality-summary.is-very-low-res {
   border-left-color: var(--vermilion);
-  background: #ff493615;
+  background: #c8ff0115;
   color: #ff9c91;
 }
 .collect .category-group {

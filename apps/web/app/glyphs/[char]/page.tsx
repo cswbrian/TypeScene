@@ -78,9 +78,10 @@ export default async function GlyphPage({
     <main className="character-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="character-title">
-        <Link className="back" href="/">← 圖庫</Link>
+        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
         <h1>{character}</h1>
         <p className="meta">{`${totalCount} 款字例`}</p>
+        <p className="meta">文字標註未必正確。</p>
       </header>
 
       <div className="specimen-list">
@@ -88,19 +89,19 @@ export default async function GlyphPage({
           const place = [s.city, s.country].filter(Boolean).join(", ");
           return (
             <article key={s.occurrence_id} className="specimen-card">
-              <Link href={`/photos/${s.photo_id}`}>
+              <Link href={`/photos/${s.photo_id}`} prefetch={false}>
                 <img src={cropUrl(s)} alt={`${character}——字例 ${i + 1}`} loading={i < 4 ? "eager" : "lazy"} />
               </Link>
               <div className="specimen-card-links">
                 {s.font_type_slug && s.font_type_name && (
-                  <Link className="specimen-meta" href={`/fonts/${encodeURIComponent(s.font_type_slug)}`}>
+                  <Link className="specimen-meta" href={`/fonts/${encodeURIComponent(s.font_type_slug)}`} prefetch={false}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 12 5l8 14" /><path d="M7.5 14h9" /></svg>
                     {s.font_type_name}
                   </Link>
                 )}
                 {place && (
                   s.city && s.city_key ? (
-                    <Link className="specimen-meta" href={`/cities/${encodeURIComponent(s.city_key)}`}>
+                    <Link className="specimen-meta" href={`/cities/${encodeURIComponent(s.city_key)}`} prefetch={false}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.2" /></svg>
                       {place}
                     </Link>
@@ -112,7 +113,7 @@ export default async function GlyphPage({
                   )
                 )}
                 {s.contributor_name && s.contributor_handle && (
-                  <Link className="specimen-meta" href={`/contributors/${encodeURIComponent(s.contributor_handle)}`}>
+                  <Link className="specimen-meta" href={`/contributors/${encodeURIComponent(s.contributor_handle)}`} prefetch={false}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 3.8-4.5 7-4.5S17.5 16 19 19" /></svg>
                     {s.contributor_name}
                   </Link>
@@ -124,7 +125,7 @@ export default async function GlyphPage({
         })}
         {nextAfterId && (
           <div className="wall-pagination">
-            <Link href={`/glyphs/${encodeURIComponent(character)}?after=${nextAfterId}`} className="wall-more">
+            <Link href={`/glyphs/${encodeURIComponent(character)}?after=${nextAfterId}`} className="wall-more" prefetch={false}>
               下一頁
             </Link>
           </div>

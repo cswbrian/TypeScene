@@ -109,7 +109,7 @@ export default async function PhotoPage({
       <div className="photo-info">
         <h1 className="sr-only">{title}</h1>
         <div className="photo-actions">
-          <Link className="back" href="/">← 圖庫</Link>
+          <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
           <OwnerEdit photoId={photo.id} contributorId={photo.contributor_id} />
         </div>
 
@@ -118,17 +118,18 @@ export default async function PhotoPage({
             <div className="glyph-grid">
               {occurrences.map((occ) => (
                 <div key={occ.id} className="glyph-grid-item">
-                  <Link href={`/glyphs/${encodeURIComponent(occ.label)}`}>
+                  <Link href={`/glyphs/${encodeURIComponent(occ.label)}`} prefetch={false}>
                     <img src={cropUrl(occ)} alt={occ.label} />
                   </Link>
                   {occ.font_type_slug && occ.font_type_name && (
-                    <Link className="glyph-font-tag" href={`/fonts/${encodeURIComponent(occ.font_type_slug)}`}>
+                    <Link className="glyph-font-tag" href={`/fonts/${encodeURIComponent(occ.font_type_slug)}`} prefetch={false}>
                       {occ.font_type_name}
                     </Link>
                   )}
                 </div>
               ))}
             </div>
+            <p className="meta">文字標註未必正確。</p>
           </section>
         )}
 
@@ -141,7 +142,7 @@ export default async function PhotoPage({
                   {row.items.map((item, idx) => (
                     <span key={`${item.text}-${idx}`}>
                       {idx > 0 ? " · " : ""}
-                      {item.href ? <Link href={item.href}>{item.text}</Link> : item.text}
+                      {item.href ? <Link href={item.href} prefetch={false}>{item.text}</Link> : item.text}
                     </span>
                   ))}
                 </dd>

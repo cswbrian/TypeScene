@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  centerInCrop,
   clampCropToRequired,
   fromPixels,
   fromVision,
@@ -12,8 +13,10 @@ import {
   pixels,
   rectangle,
   remapRectToCrop,
+  resizeByHandle,
   unmapRectFromCrop,
   unionRect,
+  selectedNeighbor,
   visibleAt,
 } from "./boxes.ts";
 import { examples } from "./examples.ts";
@@ -101,6 +104,41 @@ test("photo crop always contains selected boxes and remaps occurrences to croppe
   const remapped = remapRectToCrop({ x: 200, y: 300, w: 100, h: 100 }, crop);
   assert.deepEqual(remapped, { x: 200, y: 200, w: 200, h: 200 });
   assert.deepEqual(unmapRectFromCrop(remapped, crop), { x: 200, y: 300, w: 100, h: 100 });
+});
+
+test("a scan keeps a box only when its center is inside the crop the user already set", () => {
+  const crop = { x: 100, y: 200, w: 400, h: 300 };
+  const inside = { x: 200, y: 300, w: 100, h: 80 };
+  const straddling = { x: 420, y: 300, w: 120, h: 80 };
+  const outside = { x: 700, y: 300, w: 100, h: 80 };
+  assert.equal(centerInCrop(inside, crop), true);
+  assert.equal(centerInCrop(straddling, crop), true);
+  assert.equal(centerInCrop(outside, crop), false);
+  assert.equal(centerInCrop(outside, { x: 0, y: 0, w: 1000, h: 1000 }), true);
+});
+
+test("edge handles move one side and corners still move both", () => {
+  const box = { x: 100, y: 200, w: 300, h: 400 };
+  assert.deepEqual(resizeByHandle(box, "n", 40, -50), { x: 100, y: 150, w: 300, h: 450 });
+  assert.deepEqual(resizeByHandle(box, "e", 25, 80), { x: 100, y: 200, w: 325, h: 400 });
+  assert.deepEqual(resizeByHandle(box, "s", -10, 30), { x: 100, y: 200, w: 300, h: 430 });
+  assert.deepEqual(resizeByHandle(box, "w", -20, 15), { x: 80, y: 200, w: 320, h: 400 });
+  assert.deepEqual(resizeByHandle(box, "se", 10, 20), { x: 100, y: 200, w: 310, h: 420 });
+  assert.deepEqual(resizeByHandle(box, "nw", -10, -20), { x: 90, y: 180, w: 310, h: 420 });
+});
+
+test("review walks selected glyphs in tray order and stops at the ends", () => {
+  const selected = [
+    { id: 2, text: "連" },
+    { id: 5, text: "發" },
+    { id: 9, text: "樓" },
+  ];
+  assert.equal(selectedNeighbor(selected, 2, 1)?.text, "發");
+  assert.equal(selectedNeighbor(selected, 5, -1)?.text, "連");
+  assert.equal(selectedNeighbor(selected, 5, 1)?.text, "樓");
+  assert.equal(selectedNeighbor(selected, 2, -1), undefined);
+  assert.equal(selectedNeighbor(selected, 9, 1), undefined);
+  assert.equal(selectedNeighbor(selected, 99, 1), undefined);
 });
 
 test("stored pixel boxes land back on the same board cells", () => {

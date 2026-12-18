@@ -17,7 +17,7 @@ export default async function CategoriesIndexPage() {
   return (
     <main className="browse-page">
       <header className="browse-header">
-        <Link className="back" href="/">← 圖庫</Link>
+        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
         <h1>類別</h1>
         <p className="meta">{`${categories.length} 個場景與工藝標籤`}</p>
       </header>
@@ -26,7 +26,7 @@ export default async function CategoriesIndexPage() {
       <ul className="browse-index-list">
         {contextCats.map((c) => (
           <li key={c.id}>
-            <Link href={`/categories/${encodeURIComponent(c.slug)}`}>
+            <Link href={`/categories/${encodeURIComponent(c.slug)}`} prefetch={false}>
               <span>{c.name_zh}</span>
               <span className="meta">{`${c.photo_count} 張相片`}</span>
             </Link>
@@ -40,7 +40,7 @@ export default async function CategoriesIndexPage() {
           <ul className="browse-index-list">
             {craftCats.map((c) => (
               <li key={c.id}>
-                <Link href={`/categories/${encodeURIComponent(c.slug)}`}>
+                <Link href={`/categories/${encodeURIComponent(c.slug)}`} prefetch={false}>
                   <span>{c.name_zh}</span>
                   <span className="meta">{`${c.photo_count} 張相片`}</span>
                 </Link>

@@ -200,7 +200,7 @@ export async function listWallPage(options: {
   cursor?: string | null;
   limit?: number;
 } = {}): Promise<{ items: WallGlyph[]; nextCursor: string | null }> {
-  const sort: WallSort = options.sort === "popular" ? "popular" : "recent";
+  const sort: WallSort = options.sort === "recent" ? "recent" : "popular";
   const limit = Math.min(Math.max(options.limit ?? 60, 1), 100);
   const cursor = options.cursor?.trim() || null;
 
@@ -531,4 +531,24 @@ export async function listPhotosByFilter(
   const last = items[items.length - 1];
   const nextCursor = hasMore && last ? `${last.published_at}|${last.id}` : null;
   return { items, nextCursor };
+}
+
+export type MapPhotoRow = {
+  id: string;
+  lat: number;
+  lng: number;
+  r2_thumb_key: string;
+  city: string | null;
+};
+
+export async function listMapPhotos(): Promise<MapPhotoRow[]> {
+  const res = await env.DB.prepare(
+    `
+    SELECT id, lat, lng, r2_thumb_key, city
+    FROM photos
+    WHERE status = 'published' AND lat IS NOT NULL AND lng IS NOT NULL
+    ORDER BY published_at DESC, id DESC
+    `,
+  ).all<MapPhotoRow>();
+  return res.results ?? [];
 }

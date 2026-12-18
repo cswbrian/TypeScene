@@ -23,7 +23,7 @@ export function toWallTile(g: WallGlyph): WallTilePayload {
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const sort: WallSort = url.searchParams.get("sort") === "popular" ? "popular" : "recent";
+  const sort: WallSort = url.searchParams.get("sort") === "recent" ? "recent" : "popular";
   const cursor = url.searchParams.get("cursor");
   const { items, nextCursor } = await listWallPage({ sort, cursor, limit: 60 });
 

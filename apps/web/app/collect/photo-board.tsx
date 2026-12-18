@@ -8,6 +8,7 @@ import {
   moveCrop,
   rectangle,
   remapRectToCrop,
+  resizeByHandle,
   unmapRectFromCrop,
   visibleAt,
   type Box,
@@ -17,6 +18,7 @@ import {
 type Point = { x: number; y: number };
 type View = Point & { zoom: number };
 const fit = { x: 0, y: 0, zoom: 1 };
+const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -61,6 +63,7 @@ export default function PhotoBoard({
   const dragged = useRef(false);
   const drag = useRef<{ start: Point; view: View; box?: Box; crop?: Rect; corner?: string; second?: Point } | null>(null);
   const beforeEdit = useRef(fit);
+  const wasEditing = useRef(false);
   const visible = boxes.filter(b => b.selected || visibleAt(b, view.zoom));
   const visibilityLabel = hidden ? "顯示字框" : "隱藏字框";
 
@@ -80,16 +83,18 @@ export default function PhotoBoard({
   const editing = edit?.id;
   useEffect(() => {
     if (!edit) {
-      setView(beforeEdit.current);
+      if (wasEditing.current) setView(beforeEdit.current);
+      wasEditing.current = false;
       return;
     }
-    beforeEdit.current = view;
+    if (!wasEditing.current) beforeEdit.current = view;
+    wasEditing.current = true;
     const { width, height } = viewport.current!.getBoundingClientRect();
     const base = Math.min(width, height * ratio);
     const zoom = Math.max(1, Math.min(16, 570 * width / (base * edit.w), 570 * height * ratio / (base * edit.h)));
     place(zoom, (500 - edit.x - edit.w / 2) * base * zoom / 1000,
       (500 - edit.y - edit.h / 2) * base * zoom / ratio / 1000);
-    // Focus once on entry, not while the user adjusts the crop.
+    // Focus once per glyph, not while the user adjusts the crop.
   }, [editing]);
 
   function pointer(e: PointerEvent<HTMLDivElement>) {
@@ -141,24 +146,10 @@ export default function PhotoBoard({
     const bounds = stage.current!.getBoundingClientRect();
     const sx = 1000 / bounds.width, sy = 1000 / bounds.height;
     if (cropping && d.crop) {
-      const { x, y, w, h } = d.crop;
-      const west = d.corner?.includes("w"), north = d.corner?.includes("n");
-      if (d.corner) {
-        const raw = rectangle(
-          x + (west ? w : 0),
-          y + (north ? h : 0),
-          x + (west ? 0 : w) + dx * sx,
-          y + (north ? 0 : h) + dy * sy,
-        );
-        onCropChange(clampCropToRequired(raw, requiredCrop));
-      } else {
-        onCropChange(moveCrop(d.crop, dx * sx, dy * sy, requiredCrop));
-      }
+      if (d.corner) onCropChange(clampCropToRequired(resizeByHandle(d.crop, d.corner, dx * sx, dy * sy), requiredCrop));
+      else onCropChange(moveCrop(d.crop, dx * sx, dy * sy, requiredCrop));
     } else if (edit && d.box) {
-      const { x, y, w, h } = d.box;
-      const west = d.corner?.includes("w"), north = d.corner?.includes("n");
-      const rect = d.corner ? rectangle(x + (west ? w : 0), y + (north ? h : 0),
-        x + (west ? 0 : w) + dx * sx, y + (north ? 0 : h) + dy * sy) : move(d.box, dx * sx, dy * sy);
+      const rect = d.corner ? resizeByHandle(d.box, d.corner, dx * sx, dy * sy) : move(d.box, dx * sx, dy * sy);
       if (rect.w > 2 && rect.h > 2) onEdit({ ...edit, ...rect, vision: false });
     } else if (edit || cropping || tool === "pan") {
       place(d.view.zoom, d.view.x + dx, d.view.y + dy);
@@ -219,7 +210,7 @@ export default function PhotoBoard({
             className="outline-box editing crop-frame"
             style={position(photoCrop)}
           >
-            {["nw", "ne", "sw", "se"].map(c => <i key={c} data-corner={c} />)}
+            {handles.map(c => <i key={c} data-corner={c} />)}
           </div>
         )}
         {(edit ? [edit] : hidden ? [] : visible).map(b => (
@@ -238,7 +229,7 @@ export default function PhotoBoard({
               const rect = e.shiftKey ? rectangle(b.x, b.y, b.x + b.w + dx, b.y + b.h + dy) : move(b, dx, dy);
               if (rect.w > 2 && rect.h > 2) onEdit({ ...b, ...rect, vision: false });
             }}>
-            {edit ? ["nw", "ne", "sw", "se"].map(c => <i key={c} data-corner={c} />)
+            {edit ? handles.map(c => <i key={c} data-corner={c} />)
               : b.selected && <span aria-hidden="true">✓</span>}
           </button>
         ))}
@@ -246,8 +237,8 @@ export default function PhotoBoard({
       </div>
     </div>
     {(edit || cropping || tool !== "select") && <div className="photo-hint">
-      {edit ? "拖動方框或四角微調範圍。方向鍵移動，Shift 加方向鍵調整大小。"
-        : cropping ? "拖動四角調整相片裁切範圍，必須包含所有已選文字。"
+      {edit ? "拖動方框、邊或四角微調範圍。方向鍵移動，Shift 加方向鍵調整大小。"
+        : cropping ? "拖動邊或四角調整相片裁切範圍，必須包含所有已選文字。"
         : "拖動相片，點一下選字。"}
     </div>}
   </div>;

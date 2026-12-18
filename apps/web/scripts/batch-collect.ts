@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { initialSuggestions, isFontTypeSlug, pixels, type Suggestion } from "../app/collect/boxes.ts";
@@ -81,6 +81,9 @@ function identifyOccurrences(boxes: VisionBox[], width: number, height: number) 
   assert.equal(shouldSkipIdentify("published", true), true);
   assert.equal(shouldSkipIdentify("duplicate", false), true);
   assert.equal(shouldSkipIdentify("skipped", false), false);
+  assert.equal(shouldShelve("published"), true);
+  assert.equal(shouldShelve("duplicate"), true);
+  assert.equal(shouldShelve("identified"), false);
 }
 
 function flag(argv: string[], name: string): string | undefined {
@@ -108,6 +111,33 @@ function shouldSkipIdentify(status: string | undefined, force: boolean) {
   // published/duplicate stay put even with --force; that record is the upload.
   if (status === "published" || status === "duplicate") return true;
   return status === "identified" && !force;
+}
+
+function shouldShelve(status: unknown) {
+  return status === "published" || status === "duplicate";
+}
+
+async function exists(file: string) {
+  try {
+    await access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function shelve(image: string, doneDir: string) {
+  const name = path.basename(image);
+  const dest = path.join(doneDir, name);
+  const sidecar = `${image}.typescene.json`;
+  if (await exists(dest) || await exists(`${dest}.typescene.json`)) {
+    console.error(`${name} already in done/, left in place`);
+    return;
+  }
+  await mkdir(doneDir, { recursive: true });
+  await rename(image, dest);
+  await rename(sidecar, `${dest}.typescene.json`);
+  console.log(`${name} done/`);
 }
 
 type PublishRow = {
@@ -206,6 +236,37 @@ async function identifyFile(file: string, origin: string, cookie: string | undef
   console.log(`${path.basename(file)} ${status} ${occurrences.length}`);
 }
 
+// shortcut: 10 at a time, lower if a folder starts returning vision 502s
+const IDENTIFY_CONCURRENCY = 10;
+
+async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+  const queue = items.slice();
+  const workers = Array.from({ length: Math.min(Math.max(limit, 0), queue.length) }, async () => {
+    while (queue.length) {
+      const item = queue.shift();
+      if (item === undefined) return;
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+await (async () => {
+  let current = 0;
+  let max = 0;
+  const seen: number[] = [];
+  await mapLimit([1, 2, 3, 4, 5], 2, async (n) => {
+    current += 1;
+    max = Math.max(max, current);
+    await Promise.resolve();
+    current -= 1;
+    seen.push(n);
+  });
+  assert.equal(max, 2);
+  assert.deepEqual(seen.slice().sort((a, b) => a - b), [1, 2, 3, 4, 5]);
+  await mapLimit([], 3, async () => { throw new Error("empty"); });
+})();
+
 async function identify(argv: string[]) {
   const dir = flag(argv, "--dir");
   if (!dir) throw new Error("--dir needs a value");
@@ -214,19 +275,23 @@ async function identify(argv: string[]) {
   const cookie = resolveCookie(argv);
   const force = argv.includes("--force");
   const files = await collectImages(dir, argv.includes("--recursive"));
-  for (const file of files) {
+  let denied = false;
+  await mapLimit(files, IDENTIFY_CONCURRENCY, async (file) => {
+    if (denied) return;
     try {
       await identifyFile(file, origin, cookie, licence, force);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = Number(message.match(/^vision (\d+)$/)?.[1]);
       if (status === 401 || status === 403) {
+        denied = true;
         console.error(message);
-        process.exit(1);
+        return;
       }
       console.error(`${path.basename(file)} ${message}`);
     }
-  }
+  });
+  if (denied) process.exit(1);
 }
 
 async function collectSidecars(dir: string, recursive: boolean): Promise<string[]> {
@@ -252,7 +317,7 @@ function textField(value: unknown) {
   return typeof value === "string" ? value : "";
 }
 
-async function publishFile(sidecarPath: string, origin: string, cookie: string | undefined) {
+async function publishFile(sidecarPath: string, origin: string, cookie: string | undefined, doneDir: string) {
   const image = sidecarPath.slice(0, -".typescene.json".length);
   const name = path.basename(image);
   let raw: Record<string, unknown>;
@@ -264,8 +329,9 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
     console.error(`${name} sidecar is not JSON, skipped`);
     return;
   }
-  if (raw.status === "published" || raw.status === "duplicate") {
+  if (shouldShelve(raw.status)) {
     console.log(`${name} skip`);
+    await shelve(image, doneDir);
     return;
   }
   if (raw.status !== "identified") return;
@@ -325,6 +391,7 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
       const status = response.status === 201 ? "published" : "duplicate";
       await writeSidecar(image, { ...raw, status, photo_id: id, error: null });
       console.log(`${name} ${status} ${id}`);
+      await shelve(image, doneDir);
       return;
     }
     if (response.status === 400 || response.status === 413 || response.status === 429) {
@@ -345,8 +412,9 @@ async function publish(argv: string[]) {
   if (!dir) throw new Error("--dir needs a value");
   const origin = resolveOrigin(argv);
   const cookie = resolveCookie(argv);
+  const doneDir = path.resolve(dir, "..", "done");
   for (const sidecar of await collectSidecars(dir, argv.includes("--recursive"))) {
-    await publishFile(sidecar, origin, cookie);
+    await publishFile(sidecar, origin, cookie, doneDir);
   }
 }
 

@@ -54,7 +54,7 @@ export default async function CityDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/cities">← 所有城市</Link>
+        <Link className="back" href="/cities" prefetch={false}>← 所有城市</Link>
         <h1>{stat.city_name}</h1>
         <p className="meta">{`${stat.photo_count} 張相片`}</p>
       </header>

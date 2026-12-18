@@ -14,7 +14,7 @@ export default async function CitiesIndexPage() {
   return (
     <main className="browse-page">
       <header className="browse-header">
-        <Link className="back" href="/">← 圖庫</Link>
+        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
         <h1>城市</h1>
         <p className="meta">{`${cities.length} 個城市`}</p>
       </header>
@@ -24,7 +24,7 @@ export default async function CitiesIndexPage() {
         <ul className="browse-index-list">
           {cities.map((c) => (
             <li key={c.city_key}>
-              <Link href={`/cities/${encodeURIComponent(c.city_key)}`}>
+              <Link href={`/cities/${encodeURIComponent(c.city_key)}`} prefetch={false}>
                 <span>{c.city_name}</span>
                 <span className="meta">{`${c.photo_count} 張相片`}</span>
               </Link>

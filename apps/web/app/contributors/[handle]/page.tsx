@@ -53,7 +53,7 @@ export default async function ContributorDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/">← 圖庫</Link>
+        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
         <h1>{stat.display_name}</h1>
         <p className="meta">{`@${stat.handle} · ${stat.photo_count} 張相片`}</p>
       </header>

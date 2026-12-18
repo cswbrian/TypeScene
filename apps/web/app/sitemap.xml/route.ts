@@ -29,6 +29,7 @@ export async function GET() {
     `<url><loc>${escapeXml(canonicalUrl("/"))}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>`,
     `<url><loc>${escapeXml(canonicalUrl("/fonts"))}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
     `<url><loc>${escapeXml(canonicalUrl("/cities"))}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>`,
+    `<url><loc>${escapeXml(canonicalUrl("/map"))}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
     `<url><loc>${escapeXml(canonicalUrl("/categories"))}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`,
   ];
 

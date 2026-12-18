@@ -16,7 +16,7 @@ export type WallTile = {
 export default function CharacterWall({
   tiles: initialTiles,
   initialCursor = null,
-  sort = "recent",
+  sort = "popular",
   canLoadMore = false,
 }: {
   tiles: WallTile[];
@@ -28,12 +28,49 @@ export default function CharacterWall({
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [loading, setLoading] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const wallRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTiles(initialTiles);
     setCursor(initialCursor);
     setLoading(false);
   }, [initialTiles, initialCursor, sort]);
+
+  useEffect(() => {
+    const root = wallRef.current;
+    if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const reveal = () => {
+      const viewH = window.innerHeight;
+      for (const tile of root.querySelectorAll<HTMLElement>(".specimen:not(.is-shown)")) {
+        const box = tile.getBoundingClientRect();
+        const visible = Math.min(box.bottom, viewH) - Math.max(box.top, 0);
+        if (box.height > 0 && visible / box.height >= 0.2) tile.classList.add("is-shown");
+      }
+      root.classList.add("is-ready");
+    };
+
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        reveal();
+      });
+    };
+
+    reveal();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    for (const img of root.querySelectorAll("img")) {
+      if (!img.complete) img.addEventListener("load", schedule, { once: true });
+    }
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [tiles]);
 
   useEffect(() => {
     if (!canLoadMore || !cursor || loading) return;
@@ -67,12 +104,13 @@ export default function CharacterWall({
 
   return (
     <>
-      <div className="character-wall">
+      <div className="character-wall" ref={wallRef}>
         {tiles.map((tile, index) => (
           <Link
             key={tile.occurrenceId}
             href={tile.href}
             className={tile.large ? "specimen large" : "specimen"}
+            prefetch={false}
           >
             <img src={tile.src} alt={tile.label} loading={index < 8 ? "eager" : "lazy"} decoding="async" />
             {tile.specimenCount > 1 && <span className="specimen-count">{`×${tile.specimenCount}`}</span>}
@@ -82,8 +120,9 @@ export default function CharacterWall({
       {canLoadMore && cursor && (
         <div ref={sentinelRef} className="wall-pagination">
           <Link
-            href={`/?sort=${encodeURIComponent(sort)}&after=${encodeURIComponent(cursor)}`}
+            href={sort === "recent" ? `/?sort=recent&after=${encodeURIComponent(cursor)}` : `/?after=${encodeURIComponent(cursor)}`}
             className="wall-more"
+            prefetch={false}
           >
             {loading ? "載入中⋯" : "載入更多"}
           </Link>

@@ -21,23 +21,20 @@ export default function PhotoGrid({
           const location = [photo.city, photo.country].filter(Boolean).join(", ");
           const caption = [location, photo.category_name, photo.date_photographed].filter(Boolean).join(" · ");
           return (
-            <article key={photo.id} className="browse-photo-card">
-              <Link href={`/photos/${photo.id}`}>
-                <img
-                  src={thumbUrl(photo)}
-                  alt={caption || "街頭字景相片"}
-                  loading={index < 6 ? "eager" : "lazy"}
-                  decoding="async"
-                />
-                {caption && <span className="browse-photo-caption">{caption}</span>}
-              </Link>
-            </article>
+            <Link key={photo.id} href={`/photos/${photo.id}`} className="browse-photo-card" prefetch={false}>
+              <img
+                src={thumbUrl(photo)}
+                alt={caption || "街頭字景相片"}
+                loading={index < 6 ? "eager" : "lazy"}
+                decoding="async"
+              />
+            </Link>
           );
         })}
       </div>
       {nextHref && (
         <div className="wall-pagination">
-          <Link href={nextHref} className="wall-more">
+          <Link href={nextHref} className="wall-more" prefetch={false}>
             下一頁
           </Link>
         </div>

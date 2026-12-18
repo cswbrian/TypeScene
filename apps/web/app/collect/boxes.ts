@@ -83,6 +83,29 @@ export function moveCrop(crop: Rect, dx: number, dy: number, required: Rect | nu
   return { x, y, w: crop.w, h: crop.h };
 }
 
+/** True when the box center lies inside the crop. A full-photo crop keeps every box. */
+export function centerInCrop(rect: Rect, crop: Rect): boolean {
+  if (!isCropped(crop)) return true;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  return cx >= crop.x && cx <= crop.x + crop.w && cy >= crop.y && cy <= crop.y + crop.h;
+}
+
+/** Resize from a corner (both axes) or an edge (one axis). `handle` is n,e,s,w or a corner pair. */
+export function resizeByHandle(rect: Rect, handle: string, dx: number, dy: number): Rect {
+  const west = handle.includes("w");
+  const east = handle.includes("e");
+  const north = handle.includes("n");
+  const south = handle.includes("s");
+  const { x, y, w, h } = rect;
+  return rectangle(
+    x + (west ? w : 0),
+    y + (north ? h : 0),
+    x + (west ? 0 : w) + (east || west ? dx : 0),
+    y + (north ? 0 : h) + (north || south ? dy : 0),
+  );
+}
+
 /** Convert a full-photo 0..1000 rect into crop-relative 0..1000 coordinates. */
 export function remapRectToCrop(rect: Rect, crop: Rect): Rect {
   if (!isCropped(crop)) return rect;
@@ -146,6 +169,15 @@ export function initialSuggestions(results: Suggestion[], autoSelect = true) {
     if (first) first.selected = true;
   }
   return boxes;
+}
+
+export function selectedNeighbor<T extends { id: number }>(
+  selected: readonly T[],
+  currentId: number,
+  step: -1 | 1,
+): T | undefined {
+  const i = selected.findIndex(b => b.id === currentId);
+  return i < 0 ? undefined : selected[i + step];
 }
 
 export function hasBoxChanges(original: Box[], boxes: Box[], draft?: Box) {

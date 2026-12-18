@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasSessionCookie, isCacheablePublicPath, publicCacheRequest } from "./cache.ts";
+import { cacheHitResponse, hasSessionCookie, isCacheablePublicMethod, isCacheablePublicPath, publicCacheRequest } from "./cache.ts";
 
 test("isCacheablePublicPath matches public gallery and browse routes only", () => {
   assert.equal(isCacheablePublicPath("/"), true);
@@ -11,6 +11,8 @@ test("isCacheablePublicPath matches public gallery and browse routes only", () =
   assert.equal(isCacheablePublicPath("/categories/neon"), true);
   assert.equal(isCacheablePublicPath("/contributors/brian"), true);
   assert.equal(isCacheablePublicPath("/api/wall"), true);
+  assert.equal(isCacheablePublicPath("/map"), true);
+  assert.equal(isCacheablePublicPath("/api/map"), true);
   assert.equal(isCacheablePublicPath("/collect"), false);
   assert.equal(isCacheablePublicPath("/api/auth/me"), false);
   assert.equal(isCacheablePublicPath("/api/collect"), false);
@@ -22,6 +24,21 @@ test("publicCacheRequest keys HTML by worker version so deploys miss stale asset
     publicCacheRequest("https://typescene.monsoonclub.co/?sort=popular", "abc").url,
     "https://typescene.monsoonclub.co/?sort=popular&__cv=abc",
   );
+});
+
+test("isCacheablePublicMethod allows GET and HEAD only", () => {
+  assert.equal(isCacheablePublicMethod("GET"), true);
+  assert.equal(isCacheablePublicMethod("HEAD"), true);
+  assert.equal(isCacheablePublicMethod("POST"), false);
+});
+
+test("cacheHitResponse strips the body for HEAD checks", async () => {
+  const cached = new Response("gallery", { status: 200, headers: { "Cache-Control": "public" } });
+  const head = cacheHitResponse(cached, "HEAD");
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("Cache-Control"), "public");
+  assert.equal(await head.text(), "");
+  assert.equal(await cacheHitResponse(new Response("gallery"), "GET").text(), "gallery");
 });
 
 test("hasSessionCookie detects session or signed-in hint cookies", () => {

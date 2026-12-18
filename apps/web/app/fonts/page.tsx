@@ -14,14 +14,14 @@ export default async function FontsIndexPage() {
   return (
     <main className="browse-page">
       <header className="browse-header">
-        <Link className="back" href="/">← 圖庫</Link>
+        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
         <h1>字體</h1>
         <p className="meta">{`${fonts.length} 種書體分類`}</p>
       </header>
       <ul className="browse-index-list">
         {fonts.map((f) => (
           <li key={f.slug}>
-            <Link href={`/fonts/${encodeURIComponent(f.slug)}`}>
+            <Link href={`/fonts/${encodeURIComponent(f.slug)}`} prefetch={false}>
               <span>{f.name_zh}</span>
               <span className="meta">{`${f.specimen_count} 款字例`}</span>
             </Link>

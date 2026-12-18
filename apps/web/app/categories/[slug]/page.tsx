@@ -53,7 +53,7 @@ export default async function CategoryDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/categories">← 所有類別</Link>
+        <Link className="back" href="/categories" prefetch={false}>← 所有類別</Link>
         <h1>{stat.name_zh}</h1>
         <p className="meta">{`${stat.photo_count} 張相片`}</p>
       </header>

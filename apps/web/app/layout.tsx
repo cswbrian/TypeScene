@@ -44,7 +44,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           </noscript>
         ) : null}
         <header className="site-header">
-          <Link href="/" className="brand">
+          <Link href="/" className="brand" prefetch={false}>
             <span className="brand-zh">
               <span className="brand-zi">字</span>景
             </span>
@@ -53,8 +53,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             </span>
           </Link>
           <nav>
-            <Link href="/">圖庫</Link>
-            <Link href="/collect">收集</Link>
+            <Link href="/" prefetch={false}>圖庫</Link>
+            <Link href="/map" prefetch={false}>地圖</Link>
+            <Link href="/collect" prefetch={false}>收集</Link>
             <HeaderAccount />
           </nav>
         </header>

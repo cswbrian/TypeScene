@@ -54,7 +54,7 @@ export default async function FontDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/fonts">← 所有字體</Link>
+        <Link className="back" href="/fonts" prefetch={false}>← 所有字體</Link>
         <h1>{stat.name_zh}</h1>
         <p className="meta">{`${stat.specimen_count} 款字例`}</p>
       </header>
@@ -68,6 +68,7 @@ export default async function FontDetailPage({
                 key={item.occurrence_id}
                 href={`/photos/${item.photo_id}`}
                 className="specimen"
+                prefetch={false}
               >
                 <img
                   src={cropUrl(item)}
@@ -80,7 +81,7 @@ export default async function FontDetailPage({
           </div>
           {page.nextAfterId && (
             <div className="wall-pagination">
-              <Link href={`/fonts/${encodeURIComponent(decoded)}?after=${page.nextAfterId}`} className="wall-more">
+              <Link href={`/fonts/${encodeURIComponent(decoded)}?after=${page.nextAfterId}`} className="wall-more" prefetch={false}>
                 下一頁
               </Link>
             </div>

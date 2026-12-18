@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  centerInCrop,
   clampCropToRequired,
   fromPixels,
   FULL_RECT,
@@ -12,6 +13,7 @@ import {
   isFontTypeSlug,
   pixels,
   remapRectToCrop,
+  selectedNeighbor,
   unmapRectFromCrop,
   unionRect,
   type Box,
@@ -180,6 +182,8 @@ function Workspace({ photo, source, choices, change, draft }: {
   const [boxes, setBoxes] = useState<Box[]>(draft?.boxes ?? []);
   const [edit, setEdit] = useState<Box>();
   const [photoCrop, setPhotoCrop] = useState<Rect>(FULL_RECT);
+  const photoCropRef = useRef(photoCrop);
+  photoCropRef.current = photoCrop;
   const [cropping, setCropping] = useState(false);
   const [message, setMessage] = useState<string | null>(
     draft ? "" : choices.ai.enabled ? null : "AI 辨識目前停用，你仍可自行畫框並標註。",
@@ -193,9 +197,13 @@ function Workspace({ photo, source, choices, change, draft }: {
   const aiAbort = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const saveLock = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const trayNode = useRef<HTMLDivElement | null>(null);
+  const trayScroll = useRef({ top: 0, left: 0 });
   const blurCache = useRef<Map<string, number | null>>(new Map());
   const blurCanvas = useRef<HTMLCanvasElement | null>(null);
   const selected = boxes.filter(b => b.selected);
+  const editIndex = edit ? selected.findIndex(b => b.id === edit.id) : -1;
   const requiredCrop = unionRect(selected);
   const displayFrame: Frame = cropping || edit ? full : pixels(photoCrop, full[2], full[3]);
   const crop = (b: Box) => pixels(b, full[2], full[3]);
@@ -309,12 +317,16 @@ function Workspace({ photo, source, choices, change, draft }: {
         setSuggestions(prev => ({ ...prev, category_slugs: incomingCats, category_slug: incomingCats[0] }));
       }
       const mapped = results.map(b => ({ ...b, ...unmapRectFromCrop(b, targetCrop) }));
+      // The scan was started on targetCrop; keep only boxes still inside the crop the user has now.
+      const kept = mapped.filter(b => centerInCrop(b, photoCropRef.current));
       // Don't auto-select if the collector already has boxes selected or started drawing.
-      const incoming = initialSuggestions(mapped, nextId.current === 1)
+      const incoming = initialSuggestions(kept, nextId.current === 1)
         .map(b => ({ ...b, id: nextId.current++, raw: b.text, vision: true }));
       originalBoxes.current = incoming;
       setBoxes(previous => [...previous, ...incoming]);
-      setMessage(results.length ? "" : "找不到文字，請直接在相片上拖曳框選。");
+      setMessage(kept.length ? "" : results.length
+        ? "裁切範圍內找不到文字，請直接在相片上拖曳框選。"
+        : "找不到文字，請直接在相片上拖曳框選。");
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
       if (err instanceof Error && err.name === "QuotaExceeded") {
@@ -392,15 +404,70 @@ function Workspace({ photo, source, choices, change, draft }: {
     setStatus("");
   }
 
+  function glyphReady(text: string) {
+    const trimmed = text.trim();
+    return !!trimmed && Array.from(trimmed).length === 1;
+  }
+
+  function commitEdit(draft = edit) {
+    if (!draft || !glyphReady(draft.text)) return;
+    const next = { ...draft, text: draft.text.trim() };
+    const nextBoxes = boxes.some(b => b.id === draft.id)
+      ? boxes.map(b => b.id === draft.id ? next : b)
+      : [...boxes, next];
+    setBoxes(nextBoxes);
+    return nextBoxes;
+  }
+
+  function openGlyph(box: Box) {
+    let list = boxes;
+    if (edit && edit.id !== box.id) {
+      const committed = commitEdit();
+      if (!committed) return;
+      list = committed;
+    }
+    setCropping(false);
+    setEdit(list.find(b => b.id === box.id) ?? box);
+  }
+
+  function stepGlyph(step: -1 | 1) {
+    if (!edit) return;
+    const nextBoxes = commitEdit();
+    if (!nextBoxes) return;
+    const neighbor = selectedNeighbor(nextBoxes.filter(b => b.selected), edit.id, step);
+    if (neighbor) setEdit(neighbor);
+  }
+
   function finish() {
     if (!edit) return;
-    const trimmed = edit.text.trim();
-    if (!trimmed || Array.from(trimmed).length !== 1) return;
-    const next = { ...edit, text: trimmed };
-    setBoxes(all => all.some(b => b.id === edit.id)
-      ? all.map(b => b.id === edit.id ? next : b) : [...all, next]);
-    back();
+    const nextBoxes = commitEdit();
+    if (!nextBoxes) return;
+    const neighbor = selectedNeighbor(nextBoxes.filter(b => b.selected), edit.id, 1);
+    if (neighbor) setEdit(neighbor);
+    else back();
   }
+
+  useLayoutEffect(() => {
+    const tray = trayRef.current;
+    if (!tray) {
+      trayNode.current = null;
+      return;
+    }
+    if (tray !== trayNode.current) {
+      trayNode.current = tray;
+      tray.scrollTop = trayScroll.current.top;
+      tray.scrollLeft = trayScroll.current.left;
+    }
+    if (!edit) return;
+    const item = tray.querySelector<HTMLElement>(`[data-id="${edit.id}"]`);
+    if (!item) return;
+    const trayBox = tray.getBoundingClientRect();
+    const itemBox = item.getBoundingClientRect();
+    if (itemBox.top < trayBox.top) tray.scrollTop -= trayBox.top - itemBox.top;
+    else if (itemBox.bottom > trayBox.bottom) tray.scrollTop += itemBox.bottom - trayBox.bottom;
+    if (itemBox.left < trayBox.left) tray.scrollLeft -= trayBox.left - itemBox.left;
+    else if (itemBox.right > trayBox.right) tray.scrollLeft += itemBox.right - trayBox.right;
+  }, [edit?.id, selected.length]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -514,12 +581,13 @@ function Workspace({ photo, source, choices, change, draft }: {
       >
         <Preview photo={photo} frame={displayFrame} />
       </PhotoBoard>
-      <aside className="review">
+      <aside className={`review${edit ? " is-editing" : ""}`}>
         <p role="status" className={recognizing ? "recognizing" : undefined}>
           {recognizing ? <strong>正在辨識文字…</strong> : message}
         </p>
-        {edit ? <div className="adjust">
-          <h2>編輯單字</h2>
+        {choices.ai.enabled && <p className="fine">AI 辨識結果僅供參考，請核對結果。</p>}
+        {edit && <div className="adjust">
+          <h2>編輯單字{editIndex >= 0 ? ` · ${editIndex + 1} / ${selected.length}` : ""}</h2>
           <Preview photo={photo} frame={crop(edit)} small />
           <div className="adjust-fields">
             <label>文字<input value={edit.text} placeholder="輸入一個漢字"
@@ -563,31 +631,44 @@ function Workspace({ photo, source, choices, change, draft }: {
           </div>
           <div className="actions">
             <button type="button" onClick={back}>← 返回</button>
+            <button type="button" onClick={() => stepGlyph(-1)}
+              disabled={!glyphReady(edit.text) || !selectedNeighbor(selected, edit.id, -1)}>上一個</button>
+            <button type="button" onClick={() => stepGlyph(1)}
+              disabled={!glyphReady(edit.text) || !selectedNeighbor(selected, edit.id, 1)}>下一個</button>
             <button type="button" className="primary" onClick={finish}
-              disabled={!edit.text.trim() || Array.from(edit.text.trim()).length !== 1}>完成</button>
+              disabled={!glyphReady(edit.text)}>完成</button>
           </div>
-        </div> : recognizing && !selected.length ? (
+        </div>}
+        {recognizing && !selected.length && !edit ? (
           <div className="tray skeleton-tray" aria-hidden="true"><i /><i /><i /></div>
         ) : <>
           <div className="tray-heading">
             <h2 aria-live="polite">已選文字 · {selected.length}</h2>
-            {!!selected.length && <button type="button" onClick={() => setBoxes(boxes.map(b => ({ ...b, selected: false })))}>清除選取</button>}
+            {!!selected.length && <button type="button" onClick={() => {
+              setBoxes(boxes.map(b => ({ ...b, selected: false })));
+              if (edit) back();
+            }}>清除選取</button>}
           </div>
           {selected.length ? (
-            <div className="tray">
+            <div className="tray" ref={trayRef} onScroll={e => {
+              trayScroll.current = { top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft };
+            }}>
               {selected.map(b => {
+                const item = edit?.id === b.id ? edit : b;
                 const q = qualityById.get(b.id);
-                const fontLabel = b.font_type ? fontLabelBySlug.get(b.font_type) : null;
+                const fontLabel = item.font_type ? fontLabelBySlug.get(item.font_type) : null;
                 return (
-                  <div key={b.id} className="tray-item">
-                    <button type="button" className="tray-edit" onClick={() => setEdit(b)} aria-label={`編輯 ${b.text || "未辨識"} · ${b.id}`}>
-                      <Preview photo={photo} frame={crop(b)} small />
+                  <div key={b.id} className={`tray-item${edit?.id === b.id ? " is-editing" : ""}`} data-id={b.id}>
+                    <button type="button" className="tray-edit" onClick={() => openGlyph(b)}
+                      aria-label={`編輯 ${item.text || "未辨識"} · ${b.id}`}
+                      aria-current={edit?.id === b.id ? "true" : undefined}>
+                      <Preview photo={photo} frame={crop(item)} small />
                       {q?.badge && (
                         <span className={`tray-quality is-${q.level}`} title={q.message ?? undefined}>
                           {q.badge}
                         </span>
                       )}
-                      <span className="tray-label">{b.text || "？"}
+                      <span className="tray-label">{item.text || "？"}
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M4 20h4l11-11-4-4L4 16v4Z" />
                           <path d="M13 7l4 4" />
@@ -598,9 +679,12 @@ function Workspace({ photo, source, choices, change, draft }: {
                     <button
                       type="button"
                       className="tray-remove"
-                      aria-label={`取消選取 ${b.text || "未辨識"}`}
+                      aria-label={`取消選取 ${item.text || "未辨識"}`}
                       title="取消選取"
-                      onClick={() => select([b.id], true)}
+                      onClick={() => {
+                        select([b.id], true);
+                        if (edit?.id === b.id) back();
+                      }}
                     >
                       ×
                     </button>
@@ -608,7 +692,7 @@ function Workspace({ photo, source, choices, change, draft }: {
                 );
               })}
             </div>
-          ) : (
+          ) : !edit ? (
             <div className="empty-tray">
               <p>直接在相片上拖曳框選文字，或使用 AI 自動辨識。</p>
               {choices.ai.enabled && (
@@ -617,7 +701,7 @@ function Workspace({ photo, source, choices, change, draft }: {
                 </button>
               )}
             </div>
-          )}
+          ) : null}
         </>}
         <form ref={form} hidden={!!edit} onSubmit={save}>
           {draft?.country ? <input type="hidden" name="country" value={draft.country} /> : null}
@@ -894,7 +978,7 @@ export default function Collect() {
           <input ref={picker} hidden type="file" accept="image/jpeg,image/png,image/webp"
             onChange={e => { if (e.target.files?.[0]) open(e.target.files[0]); e.target.value = ""; }} />
           <button disabled={status === "正在開啟相片……"} className="primary" onClick={() => picker.current?.click()}>揀選相片 ↗</button>
-          <p className="fine">上載相片後，AI 會自動辨識當中的文字。經你確認後，這些文字便會收錄到本站的字體檔案中。</p>
+          <p className="fine">上載相片後，AI 會自動辨識當中的文字。經你確認後，這些文字便會收錄到本站的字體檔案中。AI 辨識結果僅供參考，請核對結果。</p>
           <p className="fine">系統亦會自動讀取相片的 EXIF 資料（拍攝日期、相機資訊及 GPS 位置）。</p>
           {!choices.ai.unlimited && (
             <p className="fine">{`今日 AI 額度：${choices.ai.used}/${choices.ai.limit}`}</p>

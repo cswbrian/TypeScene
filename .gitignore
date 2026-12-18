@@ -24,5 +24,8 @@ apps/web/next-env.d.ts
 # Rescan dry-run output
 apps/web/scripts/rescan-out/
 
-# Batch collect sidecars
+# Batch collect sidecars and original photos dropped in inbox/
 *.typescene.json
+/inbox/*
+!/inbox/.gitkeep
+/done/
