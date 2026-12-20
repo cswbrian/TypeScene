@@ -12,6 +12,7 @@ type EventRow = {
   created_at: string;
   actor_name: string | null;
   before_json: string | null;
+  after_json: string | null;
 };
 
 export default function AdminView({ locale }: { locale: Locale }) {
@@ -47,22 +48,48 @@ export default function AdminView({ locale }: { locale: Locale }) {
     <main className="browse-page me-page">
       <header className="browse-header"><h1>{t(locale, "admin.heading")}</h1></header>
       {events.length ? (
-        <ul className="me-list">
-          {events.map(item => (
-            <li key={item.id}>
-              {item.actor_name || "—"}
-              {" · "}{auditLabel(locale, item.action)}
-              {" · "}
-              {item.photo_id && item.photo_status === "published"
-                ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{item.photo_id}</a>
-                : <span>{item.photo_id} · {t(locale, "me.removed")}</span>}
-              {" · "}{item.created_at}
-            </li>
-          ))}
-        </ul>
+        <div className="me-table-wrap">
+          <table className="me-table">
+            <thead>
+              <tr>
+                <th scope="col">{t(locale, "me.actor")}</th>
+                <th scope="col">{t(locale, "me.action")}</th>
+                <th scope="col">{t(locale, "me.chars")}</th>
+                <th scope="col">{t(locale, "me.when")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map(item => {
+                const labels = snapshotLabels(item.before_json) || snapshotLabels(item.after_json);
+                return (
+                  <tr key={item.id}>
+                    <td>{item.actor_name || "—"}</td>
+                    <td>{auditLabel(locale, item.action)}</td>
+                    <td>
+                      {item.photo_id && item.photo_status === "published"
+                        ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{labels || item.photo_id}</a>
+                        : <>{labels || item.photo_id || "—"} · {t(locale, "me.removed")}</>}
+                    </td>
+                    <td>{item.created_at}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : <p className="meta">{t(locale, "me.empty")}</p>}
     </main>
   );
+}
+
+function snapshotLabels(raw: string | null) {
+  if (!raw) return "";
+  try {
+    const parsed = JSON.parse(raw) as { labels?: string[] };
+    return parsed.labels?.join("") ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function auditLabel(locale: Locale, action: string) {

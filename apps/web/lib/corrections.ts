@@ -161,10 +161,16 @@ export async function listDashboard(DB: DB, actor: Actor) {
   const admin = isAdminRole(actor.role);
   const reviews = await DB.prepare(
     admin
-      ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name
+      ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
+                (SELECT group_concat(label, '') FROM (
+                   SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+                 )) AS labels
          FROM corrections c JOIN users u ON u.id = c.proposer_id
          WHERE c.status = 'pending' ORDER BY c.created_at DESC, c.id DESC LIMIT 50`
-      : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name
+      : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
+                (SELECT group_concat(label, '') FROM (
+                   SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+                 )) AS labels
          FROM corrections c
          JOIN photos p ON p.id = c.photo_id
          JOIN users u ON u.id = c.proposer_id
@@ -173,15 +179,33 @@ export async function listDashboard(DB: DB, actor: Actor) {
   ).bind(...(admin ? [] : [actor.id])).all();
 
   const suggestions = await DB.prepare(
-    `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status
+    `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status,
+            (SELECT group_concat(label, '') FROM (
+               SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+             )) AS labels
      FROM corrections c JOIN photos p ON p.id = c.photo_id
      WHERE c.proposer_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
   ).bind(actor.id).all();
 
   const photos = await DB.prepare(
-    `SELECT id, city, status, published_at FROM photos
-     WHERE contributor_id = ? AND status = 'published'
-     ORDER BY published_at DESC, id DESC LIMIT 36`,
+    `SELECT p.id, p.city, p.status, p.published_at, p.created_at, p.calligrapher,
+            (SELECT COUNT(*) FROM glyph_occurrences o WHERE o.photo_id = p.id) AS glyph_count,
+            (SELECT group_concat(label, '') FROM (
+               SELECT label FROM glyph_occurrences WHERE photo_id = p.id ORDER BY id
+             )) AS labels,
+            (SELECT group_concat(name_zh, '、') FROM (
+               SELECT DISTINCT ft.name_zh FROM glyph_occurrences o
+               JOIN font_types ft ON ft.slug = o.font_type_slug
+               WHERE o.photo_id = p.id
+             )) AS font_types_zh,
+            (SELECT group_concat(name_en, ', ') FROM (
+               SELECT DISTINCT ft.name_en FROM glyph_occurrences o
+               JOIN font_types ft ON ft.slug = o.font_type_slug
+               WHERE o.photo_id = p.id
+             )) AS font_types_en
+     FROM photos p
+     WHERE p.contributor_id = ? AND p.status = 'published'
+     ORDER BY p.published_at DESC, p.id DESC LIMIT 36`,
   ).bind(actor.id).all();
 
   const activity = await DB.prepare(

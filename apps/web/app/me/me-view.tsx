@@ -5,10 +5,20 @@ import { fetchClientUser } from "@/lib/client-auth";
 import { localeHref, t, type Locale } from "@/lib/i18n";
 
 type Dash = {
-  reviews: { id: number; photo_id: string; proposer_name: string; note: string | null; created_at: string }[];
-  suggestions: { id: number; photo_id: string; status: string; review_note: string | null; photo_status: string }[];
-  photos: { id: string; city: string | null; published_at: string | null }[];
-  activity: { id: number; action: string; photo_id: string | null; photo_status: string | null; created_at: string; actor_name: string | null; before_json: string | null }[];
+  reviews: { id: number; photo_id: string; proposer_name: string; note: string | null; created_at: string; labels: string | null }[];
+  suggestions: { id: number; photo_id: string; status: string; review_note: string | null; photo_status: string; created_at: string; labels: string | null }[];
+  photos: {
+    id: string;
+    city: string | null;
+    published_at: string | null;
+    created_at: string | null;
+    calligrapher: string | null;
+    glyph_count: number;
+    labels: string | null;
+    font_types_zh: string | null;
+    font_types_en: string | null;
+  }[];
+  activity: { id: number; action: string; photo_id: string | null; photo_status: string | null; created_at: string; actor_name: string | null; before_json: string | null; after_json: string | null }[];
 };
 
 export default function MeView({ locale }: { locale: Locale }) {
@@ -46,69 +56,131 @@ export default function MeView({ locale }: { locale: Locale }) {
       <header className="browse-header"><h1>{t(locale, "me.heading")}</h1></header>
 
       <section>
-        <h2>{t(locale, "me.reviews")}</h2>
+        <h2 id="me-reviews">{t(locale, "me.reviews")}</h2>
         {dash?.reviews.length ? (
-          <ul className="me-list">
-            {dash.reviews.map(item => (
-              <li key={item.id}>
-                <a href={localeHref(`/collect?review=${item.id}`, locale)}>{t(locale, "me.review")}</a>
-                {" · "}
-                <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{item.photo_id}</a>
-                {" · "}{item.proposer_name}
-                {item.note ? ` · ${item.note}` : ""}
-              </li>
-            ))}
-          </ul>
+          <div className="me-table-wrap">
+            <table className="me-table" aria-labelledby="me-reviews">
+              <thead>
+                <tr>
+                  <th scope="col">{t(locale, "me.review")}</th>
+                  <th scope="col">{t(locale, "me.chars")}</th>
+                  <th scope="col">{t(locale, "me.proposer")}</th>
+                  <th scope="col">{t(locale, "me.note")}</th>
+                  <th scope="col">{t(locale, "me.when")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dash.reviews.map(item => (
+                  <tr key={item.id}>
+                    <td><a href={localeHref(`/collect?review=${item.id}`, locale)}>{t(locale, "me.review")}</a></td>
+                    <td><a href={localeHref(`/photos/${item.photo_id}`, locale)}>{item.labels || item.photo_id}</a></td>
+                    <td>{item.proposer_name}</td>
+                    <td>{item.note || "—"}</td>
+                    <td>{item.created_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : empty}
       </section>
 
       <section>
-        <h2>{t(locale, "me.suggestions")}</h2>
+        <h2 id="me-suggestions">{t(locale, "me.suggestions")}</h2>
         {dash?.suggestions.length ? (
-          <ul className="me-list">
-            {dash.suggestions.map(item => (
-              <li key={item.id}>
-                {item.photo_status === "published"
-                  ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{item.photo_id}</a>
-                  : <span>{item.photo_id} · {t(locale, "me.removed")}</span>}
-                {" · "}{statusLabel(locale, item.status, item.review_note)}
-              </li>
-            ))}
-          </ul>
+          <div className="me-table-wrap">
+            <table className="me-table" aria-labelledby="me-suggestions">
+              <thead>
+                <tr>
+                  <th scope="col">{t(locale, "me.chars")}</th>
+                  <th scope="col">{t(locale, "me.status")}</th>
+                  <th scope="col">{t(locale, "me.note")}</th>
+                  <th scope="col">{t(locale, "me.when")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dash.suggestions.map(item => (
+                  <tr key={item.id}>
+                    <td>
+                      {item.photo_status === "published"
+                        ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{item.labels || item.photo_id}</a>
+                        : <>{item.labels || item.photo_id} · {t(locale, "me.removed")}</>}
+                    </td>
+                    <td>{statusLabel(locale, item.status, item.review_note)}</td>
+                    <td>{item.review_note && item.review_note !== "stale" ? item.review_note : "—"}</td>
+                    <td>{item.created_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : empty}
       </section>
 
       <section>
-        <h2>{t(locale, "me.photos")}</h2>
+        <h2 id="me-photos">{t(locale, "me.photos")}</h2>
         {dash?.photos.length ? (
-          <ul className="me-list">
-            {dash.photos.map(item => (
-              <li key={item.id}>
-                <a href={localeHref(`/photos/${item.id}`, locale)}>{item.city || item.id}</a>
-              </li>
-            ))}
-          </ul>
+          <div className="me-table-wrap">
+            <table className="me-table" aria-labelledby="me-photos">
+              <thead>
+                <tr>
+                  <th scope="col">{t(locale, "me.chars")}</th>
+                  <th scope="col">{t(locale, "photo.place")}</th>
+                  <th scope="col">{t(locale, "me.count")}</th>
+                  <th scope="col">{t(locale, "me.created")}</th>
+                  <th scope="col">{t(locale, "collect.font")}</th>
+                  <th scope="col">{t(locale, "photo.calligrapher")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dash.photos.map(item => (
+                  <tr key={item.id}>
+                    <td>
+                      <a href={localeHref(`/photos/${item.id}`, locale)}>{item.labels || item.id}</a>
+                    </td>
+                    <td>{item.city || "—"}</td>
+                    <td>{item.glyph_count}</td>
+                    <td>{item.created_at || "—"}</td>
+                    <td>{(locale === "en" ? item.font_types_en : item.font_types_zh) || "—"}</td>
+                    <td>{item.calligrapher || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : empty}
       </section>
 
       <section>
-        <h2>{t(locale, "me.activity")}</h2>
+        <h2 id="me-activity">{t(locale, "me.activity")}</h2>
         {dash?.activity.length ? (
-          <ul className="me-list">
-            {dash.activity.map(item => {
-              const labels = snapshotLabels(item.before_json);
-              return (
-                <li key={item.id}>
-                  {actionLabel(locale, item.action)}
-                  {" · "}
-                  {item.photo_id && item.photo_status === "published"
-                    ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{labels || item.photo_id}</a>
-                    : <span>{labels || item.photo_id} · {t(locale, "me.removed")}</span>}
-                  {" · "}{item.created_at}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="me-table-wrap">
+            <table className="me-table" aria-labelledby="me-activity">
+              <thead>
+                <tr>
+                  <th scope="col">{t(locale, "me.action")}</th>
+                  <th scope="col">{t(locale, "me.chars")}</th>
+                  <th scope="col">{t(locale, "me.when")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dash.activity.map(item => {
+                  const labels = snapshotLabels(item.before_json) || snapshotLabels(item.after_json);
+                  return (
+                    <tr key={item.id}>
+                      <td>{actionLabel(locale, item.action)}</td>
+                      <td>
+                        {item.photo_id && item.photo_status === "published"
+                          ? <a href={localeHref(`/photos/${item.photo_id}`, locale)}>{labels || item.photo_id}</a>
+                          : <>{labels || item.photo_id || "—"} · {t(locale, "me.removed")}</>}
+                      </td>
+                      <td>{item.created_at}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : empty}
       </section>
     </main>

@@ -709,15 +709,33 @@ main {
   margin-bottom: 0.6rem;
 }
 
-.me-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
+.me-table-wrap {
+  overflow-x: auto;
 }
 
-.me-list li {
+.me-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.me-table th,
+.me-table td {
+  text-align: left;
+  padding: 0.55rem 1rem 0.55rem 0;
+  border-bottom: 1px solid var(--line);
   color: var(--muted);
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.me-table th {
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 0.8rem;
+}
+
+.me-table td a {
+  color: var(--ink);
 }
 
 .browse-header {

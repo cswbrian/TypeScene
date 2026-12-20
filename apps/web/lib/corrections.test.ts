@@ -80,6 +80,8 @@ test("community suggestion stays pending until the owner approves it", async t =
 
   const pending = await listDashboard(DB, { id: "alice", role: "contributor" });
   assert.equal(pending.reviews.length, 1);
+  assert.equal((pending.photos[0] as { labels: string; glyph_count: number }).labels, "茶");
+  assert.equal((pending.photos[0] as { glyph_count: number }).glyph_count, 1);
   const other = await listDashboard(DB, { id: "bob", role: "contributor" });
   assert.equal(other.reviews.length, 0);
   assert.equal(other.suggestions.length, 1);
