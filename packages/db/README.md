@@ -2,7 +2,7 @@
 
 SQLite migrations for Cloudflare D1 (`DB` binding in [`apps/web/cloudflare.config.ts`](../../apps/web/cloudflare.config.ts)).
 
-## Current Tables (`0001_init.sql` + `0002_city_key.sql` + `0003_auth_and_quotas.sql`)
+## Current Tables (`0001`–`0008`)
 
 | Table | Purpose |
 | --- | --- |
@@ -15,6 +15,8 @@ SQLite migrations for Cloudflare D1 (`DB` binding in [`apps/web/cloudflare.confi
 | `photos` | Photographs, location (`city`, `city_key`, `country`, `lat`, `lng`), `metadata_json` (allowlisted EXIF), R2 keys, `status` |
 | `glyphs` | Unique Chinese characters + optional `search_alias` |
 | `glyph_occurrences` | Individual cropped character occurrences per photograph (`label`, `ocr_raw_char`, bbox, `r2_crop_key`) |
+| `corrections` | Pending and reviewed community edit suggestions (`payload_json`, `base_updated_at`, `status`) |
+| `audit_events` | Append-only log of publish, edit, unpublish, and correction review actions |
 
 ## Local Apply
 

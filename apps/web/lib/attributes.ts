@@ -1,8 +1,9 @@
 import type { env } from "cloudflare:workers";
-import { isFontTypeSlug } from "@/app/collect/boxes";
-import { purgePublicPaths } from "@/lib/cache";
-import { getAppEnv } from "@/lib/env";
-import { buildStatsSyncStatements } from "@/lib/stats";
+import { isFontTypeSlug } from "../app/collect/boxes.ts";
+import { bumpPhotoUpdatedAt, photoSnapshot, staleClosePending, writeAudit } from "./audit.ts";
+import { purgePublicPaths } from "./cache.ts";
+import { getAppEnv } from "./env.ts";
+import { buildStatsSyncStatements } from "./stats.ts";
 
 type Archive = Pick<typeof env, "DB">;
 
@@ -10,6 +11,7 @@ export async function updatePhotoAttributes(
   photoId: string,
   input: { fonts: { id: number; font_type: string }[]; category_slugs: string[] },
   { DB }: Archive,
+  actorId?: string,
 ) {
   const photo = await DB.prepare("SELECT id, category_id, status FROM photos WHERE id = ?")
     .bind(photoId)
@@ -84,7 +86,19 @@ export async function updatePhotoAttributes(
     }),
   ];
 
+  const before = await photoSnapshot(DB, photoId);
   const results = statements.length ? await DB.batch(statements) : [];
+  await bumpPhotoUpdatedAt(DB, photoId);
+  await staleClosePending(DB, photoId);
+  if (actorId) {
+    await writeAudit(DB, {
+      actorId,
+      action: "photo_edit",
+      photoId,
+      before,
+      after: await photoSnapshot(DB, photoId),
+    });
+  }
   const fontsUpdated = results
     .slice(0, fontUpdates.length)
     .reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0);

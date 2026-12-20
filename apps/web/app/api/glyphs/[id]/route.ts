@@ -1,5 +1,5 @@
 import { requireActiveUser } from "@/lib/auth";
-import { isAllowedOrigin } from "@/lib/auth-core";
+import { isAdminRole, isAllowedOrigin } from "@/lib/auth-core";
 import { getAppEnv } from "@/lib/env";
 import { deleteGlyph } from "@/lib/publish";
 
@@ -15,7 +15,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   if ("response" in auth) return auth.response;
 
   try {
-    return await deleteGlyph(id, env, auth.user.id);
+    return await deleteGlyph(id, env, auth.user.id, isAdminRole(auth.user.role));
   } catch (error) {
     console.error("Glyph delete failed", error);
     return new Response(null, { status: 500 });

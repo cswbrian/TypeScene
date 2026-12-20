@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { fetchClientUser, resetClientUserCache, type ClientUser } from "@/lib/client-auth";
-import { stripLocalePrefix, t, type Locale } from "@/lib/i18n";
+import { localeHref, stripLocalePrefix, t, type Locale } from "@/lib/i18n";
+
+function localeHrefSafe(locale: Locale) {
+  return localeHref("/me", locale);
+}
 
 export default function HeaderAccount({ locale }: { locale: Locale }) {
   const [user, setUser] = useState<ClientUser | undefined>(undefined);
@@ -30,9 +34,15 @@ export default function HeaderAccount({ locale }: { locale: Locale }) {
     );
   }
 
+  const pending = user.pending_reviews ?? 0;
+  const admin = user.role === "admin" || user.role === "founder";
   return (
     <span className="nav-account">
-      <span>{user.display_name}</span>
+      <a href={localeHrefSafe(locale)}>
+        {user.display_name}
+        {pending > 0 ? ` (${pending})` : ""}
+      </a>
+      {admin ? <a href={locale === "en" ? "/en/admin" : "/admin"}>{t(locale, "nav.admin")}</a> : null}
       <button type="button" onClick={logout}>
         {t(locale, "nav.signOut")}
       </button>

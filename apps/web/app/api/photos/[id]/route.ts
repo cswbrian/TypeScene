@@ -1,6 +1,7 @@
 import { parseCameraMetadataJson } from "@/lib/exif";
 import { requireActiveUser } from "@/lib/auth";
-import { isAllowedOrigin } from "@/lib/auth-core";
+import { isAdminRole, isAllowedOrigin } from "@/lib/auth-core";
+import { canEditPhoto } from "@/lib/audit";
 import { getAppEnv } from "@/lib/env";
 import { buildMediaUrl } from "@/lib/media";
 import { deletePhoto, updatePhoto } from "@/lib/publish";
@@ -9,6 +10,7 @@ const PHOTO_ID = /^[0-9a-f]{16}$/;
 
 type EditPhoto = {
   id: string;
+  contributor_id: string | null;
   city: string | null;
   city_key: string | null;
   country: string | null;
@@ -21,6 +23,7 @@ type EditPhoto = {
   category_slug: string | null;
   licence_slug: string;
   status: string;
+  updated_at: string;
 };
 
 type EditOccurrence = {
@@ -46,18 +49,25 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const { DB } = getAppEnv();
   const photo = await DB.prepare(
     `
-    SELECT p.id, p.city, p.city_key, p.country, p.date_photographed, p.calligrapher, p.lat, p.lng,
-           p.metadata_json, p.r2_original_key, p.status,
+    SELECT p.id, p.contributor_id, p.city, p.city_key, p.country, p.date_photographed, p.calligrapher, p.lat, p.lng,
+           p.metadata_json, p.r2_original_key, p.status, p.updated_at,
            c.slug AS category_slug, l.slug AS licence_slug
     FROM photos p
     LEFT JOIN categories c ON c.id = p.category_id
     JOIN licences l ON l.id = p.licence_id
-    WHERE p.id = ? AND p.contributor_id = ? AND p.status != 'rejected'
+    WHERE p.id = ? AND p.status != 'rejected'
     `,
   )
-    .bind(id, auth.user.id)
+    .bind(id)
     .first<EditPhoto>();
   if (!photo) return new Response(null, { status: 404, headers });
+  const admin = isAdminRole(auth.user.role);
+  if (photo.status !== "published" && !canEditPhoto(auth.user.id, auth.user.role, photo.contributor_id)) {
+    return new Response(null, { status: 404, headers });
+  }
+  if (photo.status === "draft" && !admin && photo.contributor_id !== auth.user.id) {
+    return new Response(null, { status: 404, headers });
+  }
 
   const [occurrences, catRows] = await Promise.all([
     DB.prepare(
@@ -90,6 +100,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   return Response.json(
     {
       id: photo.id,
+      contributor_id: photo.contributor_id,
       original_url: buildMediaUrl(photo.r2_original_key),
       city: photo.city,
       city_key: photo.city_key,
@@ -100,6 +111,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       category_slugs: categorySlugs,
       licence_slug: photo.licence_slug,
       status: photo.status,
+      updated_at: photo.updated_at,
       lat: photo.lat,
       lng: photo.lng,
       camera: parseCameraMetadataJson(photo.metadata_json),
@@ -136,7 +148,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (!data) return new Response(null, { status: 400 });
 
   try {
-    return await updatePhoto(id, data, env, auth.user.id);
+    return await updatePhoto(id, data, env, auth.user.id, isAdminRole(auth.user.role));
   } catch (error) {
     console.error("Photo update failed", error);
     return new Response(null, { status: 500 });
@@ -154,7 +166,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   if ("response" in auth) return auth.response;
 
   try {
-    return await deletePhoto(id, env, auth.user.id);
+    return await deletePhoto(id, env, auth.user.id, isAdminRole(auth.user.role));
   } catch (error) {
     console.error("Photo delete failed", error);
     return new Response(null, { status: 500 });

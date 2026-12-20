@@ -48,7 +48,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   }
 
   try {
-    return await updatePhotoAttributes(id, body, env);
+    return await updatePhotoAttributes(id, body, env, auth.user.id);
   } catch (error) {
     console.error("Photo attribute update failed", error);
     return new Response(null, { status: 500 });

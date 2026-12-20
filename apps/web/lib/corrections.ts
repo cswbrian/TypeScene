@@ -1,0 +1,227 @@
+import type { env } from "cloudflare:workers";
+import {
+  bumpPhotoUpdatedAt,
+  canReviewCorrection,
+  canSuggestPhoto,
+  photoSnapshot,
+  staleClosePending,
+  writeAudit,
+  type Actor,
+} from "./audit.ts";
+import { isAdminRole } from "./auth-core.ts";
+import { updatePhoto } from "./publish.ts";
+
+type Archive = Pick<typeof env, "DB" | "IMAGES">;
+type DB = Archive["DB"];
+
+export { canEditPhoto, canReviewCorrection, canSuggestPhoto } from "./audit.ts";
+
+export const MAX_PENDING_SUGGESTIONS = 10;
+
+export type SuggestionPayload = {
+  city?: string | null;
+  city_key?: string | null;
+  country?: string | null;
+  date_photographed?: string | null;
+  calligrapher?: string | null;
+  category_slugs?: string[];
+  lat?: number | null;
+  lng?: number | null;
+  occurrences?: {
+    label: string;
+    ocr_raw_char?: string;
+    bbox: [number, number, number, number];
+    cluster_label?: string | null;
+    box_source?: "vision" | null;
+    font_type?: string | null;
+  }[];
+  note?: string | null;
+};
+
+function asPayload(value: unknown): SuggestionPayload | null {
+  if (!value || typeof value !== "object") return null;
+  return value as SuggestionPayload;
+}
+
+export async function createCorrection(DB: DB, photoId: string, userId: string, raw: unknown) {
+  const payload = asPayload(raw);
+  if (!payload) return { status: 400 as const };
+  const photo = await DB.prepare(
+    "SELECT id, contributor_id, status, updated_at FROM photos WHERE id = ?",
+  ).bind(photoId).first<{ id: string; contributor_id: string | null; status: string; updated_at: string }>();
+  if (!photo || photo.status !== "published") return { status: 404 as const };
+  if (!canSuggestPhoto(userId, photo.contributor_id)) return { status: 403 as const };
+
+  const pendingUser = await DB.prepare(
+    "SELECT COUNT(*) AS n FROM corrections WHERE proposer_id = ? AND status = 'pending'",
+  ).bind(userId).first<{ n: number }>();
+  if ((pendingUser?.n ?? 0) >= MAX_PENDING_SUGGESTIONS) return { status: 429 as const };
+
+  const pendingPhoto = await DB.prepare(
+    "SELECT id FROM corrections WHERE photo_id = ? AND status = 'pending'",
+  ).bind(photoId).first();
+  if (pendingPhoto) return { status: 409 as const };
+
+  const snapshot = await photoSnapshot(DB, photoId);
+  const stored = {
+    city: payload.city ?? snapshot?.city ?? null,
+    city_key: payload.city_key ?? snapshot?.city_key ?? null,
+    country: payload.country ?? snapshot?.country ?? null,
+    date_photographed: payload.date_photographed ?? snapshot?.date_photographed ?? null,
+    calligrapher: payload.calligrapher ?? snapshot?.calligrapher ?? null,
+    category_slugs: payload.category_slugs ?? snapshot?.category_slugs ?? [],
+    lat: payload.lat ?? snapshot?.lat ?? null,
+    lng: payload.lng ?? snapshot?.lng ?? null,
+    occurrences: payload.occurrences ?? snapshot?.occurrences ?? [],
+  };
+  const note = typeof payload.note === "string" ? payload.note.trim().slice(0, 280) : null;
+  const result = await DB.prepare(
+    `INSERT INTO corrections (photo_id, proposer_id, payload_json, base_updated_at, note, status)
+     VALUES (?, ?, ?, ?, ?, 'pending')`,
+  ).bind(photoId, userId, JSON.stringify(stored), photo.updated_at, note).run();
+  return { status: 201 as const, id: Number(result.meta.last_row_id) };
+}
+
+export async function getCorrection(DB: DB, id: number, actor: Actor) {
+  const row = await DB.prepare(
+    `SELECT c.*, p.contributor_id, p.status AS photo_status, p.updated_at AS photo_updated_at, p.r2_original_key
+     FROM corrections c JOIN photos p ON p.id = c.photo_id WHERE c.id = ?`,
+  ).bind(id).first<{
+    id: number;
+    photo_id: string;
+    proposer_id: string;
+    payload_json: string;
+    base_updated_at: string;
+    note: string | null;
+    status: string;
+    reviewer_id: string | null;
+    review_note: string | null;
+    contributor_id: string | null;
+    photo_status: string;
+    photo_updated_at: string;
+    r2_original_key: string;
+  }>();
+  if (!row) return null;
+  const allowed = actor.id === row.proposer_id || canReviewCorrection(actor.id, actor.role, row.contributor_id);
+  if (!allowed) return null;
+  return row;
+}
+
+export async function approveCorrection(
+  id: number,
+  data: FormData,
+  archive: Archive,
+  actor: Actor,
+) {
+  const row = await getCorrection(archive.DB, id, actor);
+  if (!row) return new Response(null, { status: 404 });
+  if (!canReviewCorrection(actor.id, actor.role, row.contributor_id)) return new Response(null, { status: 403 });
+  if (row.status !== "pending" || row.photo_status !== "published" || row.photo_updated_at !== row.base_updated_at) {
+    return new Response("stale", { status: 409 });
+  }
+  const before = await photoSnapshot(archive.DB, row.photo_id);
+  const updated = await updatePhoto(row.photo_id, data, archive, actor.id, true, id);
+  if (!updated.ok) return updated;
+  await archive.DB.prepare(
+    `UPDATE corrections SET status = 'approved', reviewer_id = ?, reviewed_at = datetime('now') WHERE id = ? AND status = 'pending'`,
+  ).bind(actor.id, id).run();
+  await writeAudit(archive.DB, {
+    actorId: actor.id,
+    action: "correction_approve",
+    photoId: row.photo_id,
+    correctionId: id,
+    before,
+    after: await photoSnapshot(archive.DB, row.photo_id),
+  });
+  return updated;
+}
+
+export async function rejectCorrection(DB: DB, id: number, actor: Actor, reason?: string | null) {
+  const row = await getCorrection(DB, id, actor);
+  if (!row) return { status: 404 as const };
+  if (!canReviewCorrection(actor.id, actor.role, row.contributor_id)) return { status: 403 as const };
+  if (row.status !== "pending") return { status: 409 as const };
+  const note = reason?.trim().slice(0, 280) || null;
+  await DB.prepare(
+    `UPDATE corrections SET status = 'rejected', reviewer_id = ?, review_note = ?, reviewed_at = datetime('now')
+     WHERE id = ? AND status = 'pending'`,
+  ).bind(actor.id, note, id).run();
+  await writeAudit(DB, {
+    actorId: actor.id,
+    action: "correction_reject",
+    photoId: row.photo_id,
+    correctionId: id,
+    before: { status: "pending" },
+    after: { status: "rejected", review_note: note },
+  });
+  return { status: 200 as const };
+}
+
+export async function listDashboard(DB: DB, actor: Actor) {
+  const admin = isAdminRole(actor.role);
+  const reviews = await DB.prepare(
+    admin
+      ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name
+         FROM corrections c JOIN users u ON u.id = c.proposer_id
+         WHERE c.status = 'pending' ORDER BY c.created_at DESC, c.id DESC LIMIT 50`
+      : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name
+         FROM corrections c
+         JOIN photos p ON p.id = c.photo_id
+         JOIN users u ON u.id = c.proposer_id
+         WHERE c.status = 'pending' AND p.contributor_id = ?
+         ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
+  ).bind(...(admin ? [] : [actor.id])).all();
+
+  const suggestions = await DB.prepare(
+    `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status
+     FROM corrections c JOIN photos p ON p.id = c.photo_id
+     WHERE c.proposer_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
+  ).bind(actor.id).all();
+
+  const photos = await DB.prepare(
+    `SELECT id, city, status, published_at FROM photos
+     WHERE contributor_id = ? AND status = 'published'
+     ORDER BY published_at DESC, id DESC LIMIT 36`,
+  ).bind(actor.id).all();
+
+  const activity = await DB.prepare(
+    `SELECT a.id, a.actor_id, a.action, a.photo_id, a.occurrence_id, a.correction_id,
+            a.before_json, a.after_json, a.created_at, p.status AS photo_status, u.display_name AS actor_name
+     FROM audit_events a
+     LEFT JOIN photos p ON p.id = a.photo_id
+     LEFT JOIN users u ON u.id = a.actor_id
+     WHERE a.actor_id = ? OR p.contributor_id = ?
+     ORDER BY a.created_at DESC, a.id DESC LIMIT 50`,
+  ).bind(actor.id, actor.id).all();
+
+  return {
+    reviews: reviews.results ?? [],
+    suggestions: suggestions.results ?? [],
+    photos: photos.results ?? [],
+    activity: (activity.results ?? []) as { action: string; photo_id: string }[],
+  };
+}
+
+export async function listAudit(DB: DB) {
+  const rows = await DB.prepare(
+    `SELECT a.id, a.actor_id, a.action, a.photo_id, a.occurrence_id, a.correction_id,
+            a.before_json, a.after_json, a.created_at, p.status AS photo_status, u.display_name AS actor_name
+     FROM audit_events a
+     LEFT JOIN photos p ON p.id = a.photo_id
+     LEFT JOIN users u ON u.id = a.actor_id
+     ORDER BY a.created_at DESC, a.id DESC LIMIT 100`,
+  ).all();
+  return rows.results ?? [];
+}
+
+export async function pendingReviewCount(DB: DB, actor: Actor) {
+  const row = isAdminRole(actor.role)
+    ? await DB.prepare("SELECT COUNT(*) AS n FROM corrections WHERE status = 'pending'").first<{ n: number }>()
+    : await DB.prepare(
+      `SELECT COUNT(*) AS n FROM corrections c JOIN photos p ON p.id = c.photo_id
+       WHERE c.status = 'pending' AND p.contributor_id = ?`,
+    ).bind(actor.id).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export { bumpPhotoUpdatedAt, staleClosePending };

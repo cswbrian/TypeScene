@@ -1,6 +1,6 @@
 "use client";
 
-export type ClientUser = { id: string; display_name: string; status: string } | null;
+export type ClientUser = { id: string; display_name: string; status: string; role?: string; pending_reviews?: number } | null;
 
 let pendingMe: Promise<ClientUser> | null = null;
 

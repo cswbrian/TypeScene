@@ -17,7 +17,7 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   t.after(() => mf.dispose());
   const DB = await mf.getD1Database("DB");
   const IMAGES = await mf.getR2Bucket("IMAGES");
-  for (const name of ["0001_init.sql", "0002_city_key.sql", "0003_auth_and_quotas.sql", "0004_scale_and_browse.sql", "0005_fonts_and_categories.sql", "0006_router_engrave_craft.sql", "0007_calligrapher.sql"]) {
+  for (const name of ["0001_init.sql", "0002_city_key.sql", "0003_auth_and_quotas.sql", "0004_scale_and_browse.sql", "0005_fonts_and_categories.sql", "0006_router_engrave_craft.sql", "0007_calligrapher.sql", "0008_corrections.sql"]) {
     const schema = await readFile(new URL(`../../packages/db/migrations/${name}`, import.meta.url), "utf8");
     await DB.exec(schema.replace(/--.*$/gm, "").replace(/\s+/g, " ").replaceAll(";", ";\n").trim());
   }
@@ -121,10 +121,9 @@ test("publish a reviewed photo without overwriting existing media or losing repe
   assert.equal((await deleteGlyph(last.id, { DB, IMAGES }, "stranger")).status, 403);
   assert.ok(await DB.prepare("SELECT id FROM photos WHERE id=?").bind(id).first());
   assert.equal((await deleteGlyph(last.id, { DB, IMAGES }, "founder")).status, 204);
-  assert.equal(await DB.prepare("SELECT id FROM photos WHERE id=?").bind(id).first(), null);
-  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM glyph_occurrences WHERE photo_id=?").bind(id).first()).n, 0);
-  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM glyphs").first()).n, 0);
+  assert.equal((await DB.prepare("SELECT status FROM photos WHERE id=?").bind(id).first()).status, "rejected");
   assert.equal((await IMAGES.list()).objects.length, 0);
+  assert.equal((await save()).status, 409);
 });
 
 test("draft publish stays hidden until the owner publishes", async t => {
@@ -136,7 +135,7 @@ test("draft publish stays hidden until the owner publishes", async t => {
   t.after(() => mf.dispose());
   const DB = await mf.getD1Database("DB");
   const IMAGES = await mf.getR2Bucket("IMAGES");
-  for (const name of ["0001_init.sql", "0002_city_key.sql", "0003_auth_and_quotas.sql", "0004_scale_and_browse.sql", "0005_fonts_and_categories.sql", "0006_router_engrave_craft.sql", "0007_calligrapher.sql"]) {
+  for (const name of ["0001_init.sql", "0002_city_key.sql", "0003_auth_and_quotas.sql", "0004_scale_and_browse.sql", "0005_fonts_and_categories.sql", "0006_router_engrave_craft.sql", "0007_calligrapher.sql", "0008_corrections.sql"]) {
     const schema = await readFile(new URL(`../../packages/db/migrations/${name}`, import.meta.url), "utf8");
     await DB.exec(schema.replace(/--.*$/gm, "").replace(/\s+/g, " ").replaceAll(";", ";\n").trim());
   }

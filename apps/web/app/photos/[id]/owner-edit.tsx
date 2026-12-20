@@ -15,17 +15,22 @@ export default function OwnerEdit({
   contributorId?: string | null;
   locale?: Locale;
 }) {
-  const [owned, setOwned] = useState(false);
+  const [mode, setMode] = useState<"none" | "edit" | "suggest">("none");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const glyph = occurrenceId != null;
 
   useEffect(() => {
-    if (!contributorId) {
-      setOwned(false);
-      return;
-    }
-    fetchClientUser().then((user) => setOwned(Boolean(user && user.id === contributorId)));
+    fetchClientUser().then((user) => {
+      if (!user || user.status !== "active") {
+        setMode("none");
+        return;
+      }
+      const admin = user.role === "admin" || user.role === "founder";
+      if (contributorId && (user.id === contributorId || admin)) setMode("edit");
+      else if (contributorId && user.id !== contributorId) setMode("suggest");
+      else setMode("none");
+    });
   }, [contributorId]);
 
   async function remove() {
@@ -42,7 +47,26 @@ export default function OwnerEdit({
       : t(locale, "owner.failed"));
   }
 
-  if (!owned) return null;
+  if (mode === "none") return null;
+  if (mode === "suggest") {
+    const label = t(locale, glyph ? "owner.suggestGlyph" : "owner.suggestPhoto");
+    return (
+      <span className={glyph ? "owner-actions is-compact" : "owner-actions"}>
+        <a
+          className="owner-icon-btn"
+          href={localeHref(`/collect?suggest=${photoId}`, locale)}
+          aria-label={label}
+          title={t(locale, "owner.suggest")}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20h4l11-11-4-4L4 16v4Z" />
+            <path d="M13 7l4 4" />
+          </svg>
+        </a>
+      </span>
+    );
+  }
+
   const editLabel = t(locale, glyph ? "owner.editGlyph" : "owner.editPhoto");
   const deleteLabel = t(locale, glyph ? "owner.deleteGlyph" : "owner.deletePhoto");
 

@@ -1,10 +1,11 @@
 import type { env } from "cloudflare:workers";
-import { isFontTypeSlug, type FontTypeSlug } from "@/app/collect/boxes";
-import { listCities, matchCity } from "@/app/collect/cities";
-import { countryFromCityKey, parseCameraMetadataJson } from "@/lib/exif";
-import { purgePublicPaths } from "@/lib/cache";
-import { getAppEnv } from "@/lib/env";
-import { buildStatsSyncStatements } from "@/lib/stats";
+import { isFontTypeSlug, type FontTypeSlug } from "../app/collect/boxes.ts";
+import { listCities, matchCity } from "../app/collect/cities.ts";
+import { countryFromCityKey, parseCameraMetadataJson } from "./exif.ts";
+import { purgePublicPaths } from "./cache.ts";
+import { getAppEnv } from "./env.ts";
+import { buildStatsSyncStatements } from "./stats.ts";
+import { bumpPhotoUpdatedAt, photoSnapshot, staleClosePending, writeAudit } from "./audit.ts";
 
 type Archive = Pick<typeof env, "DB" | "IMAGES">;
 
@@ -320,8 +321,8 @@ export async function publish(
   const statements = [
     DB.prepare(`
       INSERT INTO photos (id, contributor_id, category_id, licence_id, city, city_key, country, calligrapher, lat, lng,
-        date_photographed, width, height, metadata_json, r2_original_key, r2_thumb_key, status, published_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${status === "published" ? "datetime('now')" : "NULL"})`)
+        date_photographed, width, height, metadata_json, r2_original_key, r2_thumb_key, status, published_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${status === "published" ? "datetime('now')" : "NULL"}, datetime('now'))`)
       .bind(
         id,
         contributorId,
@@ -378,6 +379,14 @@ export async function publish(
     }
     throw error;
   }
+  if (status === "published") {
+    await writeAudit(DB, {
+      actorId: contributorId,
+      action: "photo_publish",
+      photoId: id,
+      after: await photoSnapshot(DB, id),
+    });
+  }
   return Response.json({ id, status }, { status: 201 });
 }
 
@@ -386,6 +395,8 @@ export async function updatePhoto(
   data: FormData,
   { DB, IMAGES }: Archive,
   userId: string,
+  admin = false,
+  keepCorrectionId?: number,
 ) {
   const existing = await DB.prepare(
     "SELECT id, contributor_id, category_id, city_key, calligrapher, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
@@ -405,9 +416,10 @@ export async function updatePhoto(
   if (!existing || existing.status === "rejected") {
     return new Response("找不到這張相片。", { status: 404 });
   }
-  if (!existing.contributor_id || existing.contributor_id !== userId) {
+  if (!admin && (!existing.contributor_id || existing.contributor_id !== userId)) {
     return new Response("你沒有權限編輯這張相片。", { status: 403 });
   }
+  const before = await photoSnapshot(DB, photoId);
 
   const validated = await validateSubmission(data, DB);
   if ("response" in validated) return validated.response;
@@ -447,8 +459,9 @@ export async function updatePhoto(
           metadata_json = COALESCE(?, metadata_json),
           r2_original_key = ?, r2_thumb_key = ?,
           status = ?,
-          published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN datetime('now') ELSE published_at END
-      WHERE id = ? AND contributor_id = ?
+          published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN datetime('now') ELSE published_at END,
+          updated_at = datetime('now')
+      WHERE id = ?
     `).bind(
       p.categoryIds[0] ?? null,
       p.licenceId,
@@ -467,7 +480,6 @@ export async function updatePhoto(
       nextStatus,
       nextStatus,
       photoId,
-      userId,
     ),
     ...buildPhotoCategoryStatements(DB, photoId, p.categoryIds),
     DB.prepare("DELETE FROM glyph_occurrences WHERE photo_id = ?").bind(photoId),
@@ -517,6 +529,20 @@ export async function updatePhoto(
     ), getAppEnv().CF_VERSION_METADATA?.id);
   }
 
+  if (keepCorrectionId) {
+    await DB.prepare(
+      `UPDATE corrections SET status = 'rejected', review_note = 'stale', reviewed_at = datetime('now')
+       WHERE photo_id = ? AND status = 'pending' AND id != ?`,
+    ).bind(photoId, keepCorrectionId).run();
+  } else {
+    await staleClosePending(DB, photoId);
+  }
+  if (nextStatus === "published" && existing.status !== "published") {
+    await writeAudit(DB, { actorId: userId, action: "photo_publish", photoId, before, after: await photoSnapshot(DB, photoId) });
+  } else {
+    await writeAudit(DB, { actorId: userId, action: "photo_edit", photoId, before, after: await photoSnapshot(DB, photoId) });
+  }
+
   return Response.json({ id: photoId, status: nextStatus }, { status: 200 });
 }
 
@@ -524,6 +550,7 @@ export async function deletePhoto(
   photoId: string,
   { DB, IMAGES }: Archive,
   userId: string,
+  admin = false,
 ) {
   const existing = await DB.prepare(
     "SELECT id, contributor_id, category_id, city_key, calligrapher, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
@@ -540,10 +567,11 @@ export async function deletePhoto(
       status: string;
     }>();
 
-  if (!existing) return new Response("找不到這張相片。", { status: 404 });
-  if (!existing.contributor_id || existing.contributor_id !== userId) {
+  if (!existing || existing.status === "rejected") return new Response("找不到這張相片。", { status: 404 });
+  if (!admin && (!existing.contributor_id || existing.contributor_id !== userId)) {
     return new Response("你沒有權限刪除這張相片。", { status: 403 });
   }
+  const before = await photoSnapshot(DB, photoId);
 
   const [crops, oldCats] = await Promise.all([
     DB.prepare("SELECT label, r2_crop_key, font_type_slug FROM glyph_occurrences WHERE photo_id = ?")
@@ -559,12 +587,7 @@ export async function deletePhoto(
   const catIds = (oldCats.results ?? []).map(r => r.category_id);
 
   await DB.batch([
-    DB.prepare("DELETE FROM photo_categories WHERE photo_id = ?").bind(photoId),
-    DB.prepare(
-      "DELETE FROM glyph_occurrences WHERE photo_id = ? AND (SELECT contributor_id FROM photos WHERE id = ?) = ?",
-    ).bind(photoId, photoId, userId),
-    DB.prepare("DELETE FROM photos WHERE id = ? AND contributor_id = ?").bind(photoId, userId),
-    DB.prepare("DELETE FROM glyphs WHERE id NOT IN (SELECT DISTINCT glyph_id FROM glyph_occurrences)"),
+    DB.prepare("UPDATE photos SET status = 'rejected', updated_at = datetime('now') WHERE id = ?").bind(photoId),
     ...buildStatsSyncStatements(DB, {
       labels,
       cityKeys: [existing.city_key],
@@ -574,9 +597,12 @@ export async function deletePhoto(
     }),
   ]);
 
-  if (await DB.prepare("SELECT id FROM photos WHERE id = ?").bind(photoId).first()) {
+  if ((await DB.prepare("SELECT status FROM photos WHERE id = ?").bind(photoId).first<{ status: string }>())?.status !== "rejected") {
     return new Response("無法刪除這張相片。", { status: 409 });
   }
+
+  await staleClosePending(DB, photoId);
+  await writeAudit(DB, { actorId: userId, action: "photo_delete", photoId, before, after: { status: "rejected" } });
 
   // shortcut: a failed object delete leaves unused files in storage, retry the delete if the bucket grows.
   if (keys.length) await IMAGES.delete(keys).catch(() => undefined);
@@ -592,6 +618,7 @@ export async function deleteGlyph(
   occurrenceId: number,
   archive: Archive,
   userId: string,
+  admin = false,
 ) {
   const { DB, IMAGES } = archive;
   const row = await DB.prepare(
@@ -614,25 +641,34 @@ export async function deleteGlyph(
     }>();
 
   if (!row) return new Response("找不到這個字例。", { status: 404 });
-  if (!row.contributor_id || row.contributor_id !== userId) {
+  if (!admin && (!row.contributor_id || row.contributor_id !== userId)) {
     return new Response("你沒有權限刪除這個字例。", { status: 403 });
   }
 
   const count = await DB.prepare("SELECT COUNT(*) AS n FROM glyph_occurrences WHERE photo_id = ?")
     .bind(row.photo_id)
     .first<{ n: number }>();
-  if ((count?.n ?? 0) <= 1) return deletePhoto(row.photo_id, archive, userId);
+  if ((count?.n ?? 0) <= 1) return deletePhoto(row.photo_id, archive, userId, admin);
 
+  const before = await photoSnapshot(DB, row.photo_id);
   await DB.batch([
-    DB.prepare(
-      "DELETE FROM glyph_occurrences WHERE id = ? AND photo_id IN (SELECT id FROM photos WHERE contributor_id = ?)",
-    ).bind(occurrenceId, userId),
+    DB.prepare("DELETE FROM glyph_occurrences WHERE id = ?").bind(occurrenceId),
     DB.prepare("DELETE FROM glyphs WHERE id NOT IN (SELECT DISTINCT glyph_id FROM glyph_occurrences)"),
+    DB.prepare("UPDATE photos SET updated_at = datetime('now') WHERE id = ?").bind(row.photo_id),
     ...buildStatsSyncStatements(DB, { labels: [row.label], fontSlugs: [row.font_type_slug] }),
   ]);
   if (await DB.prepare("SELECT id FROM glyph_occurrences WHERE id = ?").bind(occurrenceId).first()) {
     return new Response("無法刪除這個字例。", { status: 409 });
   }
+  await staleClosePending(DB, row.photo_id);
+  await writeAudit(DB, {
+    actorId: userId,
+    action: "glyph_delete",
+    photoId: row.photo_id,
+    occurrenceId,
+    before,
+    after: await photoSnapshot(DB, row.photo_id),
+  });
   await IMAGES.delete([row.r2_crop_key]).catch(() => undefined);
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${row.photo_id}`,

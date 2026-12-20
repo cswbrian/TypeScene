@@ -700,6 +700,26 @@ main {
   padding: 2rem var(--gap) 4rem;
 }
 
+.me-page section {
+  margin: 1.75rem 0;
+}
+
+.me-page h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0.6rem;
+}
+
+.me-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.me-list li {
+  color: var(--muted);
+}
+
 .browse-header {
   display: flex;
   flex-wrap: wrap;

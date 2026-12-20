@@ -50,8 +50,11 @@ type Choices = {
   ai: AiInfo;
 };
 
+type EditorMode = "edit" | "suggest" | "review";
+
 type EditPayload = {
   id: string;
+  contributor_id?: string | null;
   original_url: string;
   city: string | null;
   city_key: string | null;
@@ -119,7 +122,7 @@ function draftFromPayload(payload: EditPayload, width: number, height: number): 
       return [{
         id: i + 1,
         text: o.label,
-        raw: o.ocr_raw_char,
+        raw: o.ocr_raw_char ?? "",
         selected: true,
         group: o.cluster_label || undefined,
         vision: o.box_source === "vision",
@@ -173,8 +176,9 @@ function Preview({ photo, frame, small = false, locale = "zh-Hant" }: { photo: H
   return <canvas ref={ref} aria-label={small ? t(locale, "collect.previewCrop") : t(locale, "collect.previewSelect")} />;
 }
 
-function Workspace({ photo, source, choices, change, draft, locale }: {
+function Workspace({ photo, source, choices, change, draft, locale, mode = "edit", correctionId }: {
   photo: HTMLImageElement; source: File; choices: Choices; change: () => void; draft?: EditDraft; locale: Locale;
+  mode?: EditorMode; correctionId?: number;
 }) {
   const [suggestions, setSuggestions] = useState<PhotoMetadata>(draft?.metadata ?? {});
   const [edits, setEdits] = useState<PhotoMetadata>({});
@@ -526,13 +530,40 @@ function Workspace({ photo, source, choices, change, draft, locale }: {
         && event.nativeEvent.submitter instanceof HTMLButtonElement
         && event.nativeEvent.submitter.value === "1";
       if (publishing) data.set("publish", "1");
-      const response = await fetch(draft ? `/api/photos/${draft.id}` : "/api/collect", {
-        method: draft ? "PATCH" : "POST",
-        body: data,
-      });
+      if (mode === "suggest" && draft) {
+        const response = await fetch(`/api/photos/${draft.id}/corrections`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            city: data.get("city"),
+            city_key: data.get("city_key"),
+            country: data.get("country"),
+            date_photographed: data.get("date_photographed"),
+            calligrapher: data.get("calligrapher"),
+            category_slugs: data.getAll("category_slug"),
+            lat: data.get("lat") ? Number(data.get("lat")) : null,
+            lng: data.get("lng") ? Number(data.get("lng")) : null,
+            occurrences,
+          }),
+        });
+        if (response.status === 401) return setStatus(t(locale, "collect.sessionExpired"));
+        if (response.status === 429) return setStatus(t(locale, "collect.pendingCap"));
+        if (response.status === 409) return setStatus(t(locale, "collect.stale"));
+        if (!response.ok) throw new Error();
+        setStatus(t(locale, "collect.suggestionSent"));
+        return;
+      }
+      const response = await fetch(
+        mode === "review" && correctionId ? `/api/corrections/${correctionId}/approve` : draft ? `/api/photos/${draft.id}` : "/api/collect",
+        {
+          method: draft || mode === "review" ? (mode === "review" ? "POST" : "PATCH") : "POST",
+          body: data,
+        },
+      );
       if (response.status === 401) return setStatus(t(locale, "collect.sessionExpired"));
       if (response.status === 413) return setStatus(t(locale, "collect.tooLarge"));
       if (response.status === 429) return setStatus(t(locale, "collect.uploadQuota"));
+      if (response.status === 409 && mode === "review") return setStatus(t(locale, "collect.stale"));
       if (response.status === 400) return setStatus(locale === "en" ? t(locale, "collect.checkForm") : ((await response.text()) || t(locale, "collect.checkForm")));
       if (!response.ok && response.status !== 409) throw new Error();
       const result = await response.json();
@@ -573,7 +604,7 @@ function Workspace({ photo, source, choices, change, draft, locale }: {
       document.body,
     )}
     <div className="section-heading">
-      <h1 className="sr-only">{draft ? t(locale, "collect.editHeading") : t(locale, "collect.heading")}</h1>
+      <h1 className="sr-only">{mode === "suggest" ? t(locale, "collect.suggestHeading") : mode === "review" ? t(locale, "collect.reviewHeading") : draft ? t(locale, "collect.editHeading") : t(locale, "collect.heading")}</h1>
       {draft && draft.status !== "draft" ? (
         <a href={localeHref(`/photos/${draft.id}`, locale)}>{t(locale, "collect.backPhoto")}</a>
       ) : draft ? null : (
@@ -883,9 +914,26 @@ function Workspace({ photo, source, choices, change, draft, locale }: {
                 </button>
               </>
             ) : (
-              <button className="primary" disabled={saving || !selected.length}>
-                {saving ? (draft ? t(locale, "collect.saving") : t(locale, "collect.submitting")) : draft ? t(locale, "collect.save") : t(locale, "collect.submit", { count: selected.length })}
-              </button>
+              <>
+                <button className="primary" disabled={saving || !selected.length}>
+                  {saving
+                    ? (draft ? t(locale, "collect.saving") : t(locale, "collect.submitting"))
+                    : mode === "suggest" ? t(locale, "collect.submitSuggestion")
+                    : mode === "review" ? t(locale, "collect.approve")
+                    : draft ? t(locale, "collect.save")
+                    : t(locale, "collect.submit", { count: selected.length })}
+                </button>
+                {mode === "review" && correctionId ? (
+                  <button type="button" disabled={saving} onClick={async () => {
+                    const response = await fetch(`/api/corrections/${correctionId}/reject`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({}),
+                    });
+                    setStatus(response.ok ? t(locale, "collect.rejected") : t(locale, "collect.saveFailed"));
+                  }}>{t(locale, "collect.reject")}</button>
+                ) : null}
+              </>
             )}
           </div>
         </form>
@@ -898,6 +946,8 @@ function Workspace({ photo, source, choices, change, draft, locale }: {
 export default function Collect({ locale }: { locale: Locale }) {
   const [photo, setPhoto] = useState<{ image: HTMLImageElement; source: File }>();
   const [draft, setDraft] = useState<EditDraft>();
+  const [mode, setMode] = useState<EditorMode>("edit");
+  const [correctionId, setCorrectionId] = useState<number>();
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [authConfigured, setAuthConfigured] = useState(true);
@@ -938,6 +988,23 @@ export default function Collect({ locale }: { locale: Locale }) {
           : t(locale, "collect.authFailed"),
       );
     }
+    async function openPayload(payload: EditPayload) {
+      const imageRes = await fetch(payload.original_url);
+      if (!imageRes.ok) throw new Error();
+      const blob = await imageRes.blob();
+      const source = new File([blob], "original.jpg", { type: blob.type || "image/jpeg" });
+      const image = new Image();
+      const url = URL.createObjectURL(source);
+      image.src = url;
+      try {
+        await image.decode();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      // shortcut: edit recrops the published JPEG, keep the camera original if uncrop is required.
+      setDraft(draftFromPayload(payload, image.naturalWidth, image.naturalHeight));
+      setPhoto({ image, source });
+    }
     fetch("/api/collect").then(async response => {
       const body = await response.json().catch(() => null) as
         | ({ user: null; authConfigured?: boolean } | { user: UserInfo } & Partial<Choices>)
@@ -952,13 +1019,42 @@ export default function Collect({ locale }: { locale: Locale }) {
         return;
       }
       setChoices(body as Choices);
+      const reviewId = params.get("review");
+      const suggestId = params.get("suggest");
       const editId = params.get("edit");
-      if (!editId) return;
-      if (!/^[0-9a-f]{16}$/.test(editId)) {
+      const photoId = suggestId || editId;
+      if (reviewId) {
+        if (!/^[1-9]\d*$/.test(reviewId)) {
+          setStatus(t(locale, "collect.photoMissing"));
+          return;
+        }
+        const reviewRes = await fetch(`/api/corrections/${reviewId}`);
+        if (!reviewRes.ok) {
+          setStatus(t(locale, "collect.photoMissing"));
+          return;
+        }
+        const review = await reviewRes.json() as { photo_id: string; payload: Partial<EditPayload>; stale?: boolean };
+        if (review.stale) {
+          setStatus(t(locale, "collect.stale"));
+          return;
+        }
+        const editRes = await fetch(`/api/photos/${review.photo_id}`);
+        if (!editRes.ok) {
+          setStatus(t(locale, "collect.photoMissing"));
+          return;
+        }
+        const payload = { ...(await editRes.json() as EditPayload), ...review.payload, id: review.photo_id };
+        await openPayload(payload);
+        setMode("review");
+        setCorrectionId(Number(reviewId));
+        return;
+      }
+      if (!photoId) return;
+      if (!/^[0-9a-f]{16}$/.test(photoId)) {
         setStatus(t(locale, "collect.photoMissing"));
         return;
       }
-      const editRes = await fetch(`/api/photos/${editId}`);
+      const editRes = await fetch(`/api/photos/${photoId}`);
       if (editRes.status === 401) {
         setStatus(t(locale, "collect.sessionExpired"));
         return;
@@ -970,21 +1066,18 @@ export default function Collect({ locale }: { locale: Locale }) {
       try {
         const payload: unknown = await editRes.json();
         if (!isEditPayload(payload)) throw new Error();
-        const imageRes = await fetch(payload.original_url);
-        if (!imageRes.ok) throw new Error();
-        const blob = await imageRes.blob();
-        const source = new File([blob], "original.jpg", { type: blob.type || "image/jpeg" });
-        const image = new Image();
-        const url = URL.createObjectURL(source);
-        image.src = url;
-        try {
-          await image.decode();
-        } finally {
-          URL.revokeObjectURL(url);
+        const user = body.user;
+        const admin = user.role === "admin" || user.role === "founder";
+        if (editId && payload.contributor_id && payload.contributor_id !== user.id && !admin) {
+          setStatus(t(locale, "collect.editForbidden"));
+          return;
         }
-        // shortcut: edit recrops the published JPEG, keep the camera original if uncrop is required.
-        setDraft(draftFromPayload(payload, image.naturalWidth, image.naturalHeight));
-        setPhoto({ image, source });
+        if (suggestId && payload.contributor_id === user.id) {
+          setStatus(t(locale, "collect.editForbidden"));
+          return;
+        }
+        await openPayload(payload);
+        setMode(suggestId ? "suggest" : "edit");
       } catch {
         setStatus(t(locale, "collect.openFailedShort"));
       }
@@ -1031,7 +1124,7 @@ export default function Collect({ locale }: { locale: Locale }) {
   }
 
   return <main className="collect">
-    {photo ? <Workspace photo={photo.image} source={photo.source} choices={choices} draft={draft} locale={locale} change={() => {
+    {photo ? <Workspace photo={photo.image} source={photo.source} choices={choices} draft={draft} locale={locale} mode={mode} correctionId={correctionId} change={() => {
       setPhoto(undefined);
       setDraft(undefined);
       window.history.replaceState(null, "", localeHref("/collect", locale));
