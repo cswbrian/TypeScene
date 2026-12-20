@@ -1,17 +1,32 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
-import HeaderAccount from "./header-account";
+import { htmlLang, localeHref, parseLocale, t } from "@/lib/i18n";
+import HeaderNav from "./header-nav";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "字景 / TypeScene",
-  description: "中文字體的社區檔案——每個字都有自己的故事。",
-};
+async function requestLocale() {
+  const h = await headers();
+  return {
+    locale: parseLocale(h.get("x-typescene-lang")),
+    pathname: h.get("x-typescene-path") || "/",
+    search: h.get("x-typescene-search") || "",
+  };
+}
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await requestLocale();
+  return {
+    title: t(locale, "site.title"),
+    description: t(locale, "site.description"),
+  };
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { locale, pathname, search } = await requestLocale();
   const gtm = process.env.NODE_ENV === "production";
   return (
-    <html lang="zh-Hant">
+    <html lang={htmlLang(locale)}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -44,7 +59,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           </noscript>
         ) : null}
         <header className="site-header">
-          <Link href="/" className="brand" prefetch={false}>
+          <Link href={localeHref("/", locale)} className="brand" prefetch={false}>
             <span className="brand-zh">
               <span className="brand-zi">字</span>景
             </span>
@@ -52,12 +67,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
               <span className="brand-type">Type</span>Scene
             </span>
           </Link>
-          <nav>
-            <Link href="/" prefetch={false}>圖庫</Link>
-            <Link href="/map" prefetch={false}>地圖</Link>
-            <Link href="/collect" prefetch={false}>收集</Link>
-            <HeaderAccount />
-          </nav>
+          <HeaderNav locale={locale} pathname={pathname} search={search} />
         </header>
         {children}
       </body>

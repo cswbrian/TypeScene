@@ -6,7 +6,7 @@ import { initialSuggestions, isFontTypeSlug, pixels, type Suggestion } from "../
 import { photoMetadata } from "../app/collect/metadata.ts";
 import { countryFromCityKey } from "../lib/exif.ts";
 import sharp from "./sharp.ts";
-import { appHeaders, postVision, resolveCookie, resolveOrigin } from "./http.ts";
+import { appHeaders, postVision, requireBatchCookie, resolveBatchOrigin, resolveCookie } from "./http.ts";
 import { exportCrop, exportOriginal, exportThumb, readPhoto, visionJpeg } from "./image.ts";
 
 const HAN = /^\p{Script=Han}\p{Variation_Selector}?$/u;
@@ -80,9 +80,11 @@ function identifyOccurrences(boxes: VisionBox[], width: number, height: number) 
   assert.equal(shouldSkipIdentify("identified", true), false);
   assert.equal(shouldSkipIdentify("published", true), true);
   assert.equal(shouldSkipIdentify("duplicate", false), true);
+  assert.equal(shouldSkipIdentify("draft", true), true);
   assert.equal(shouldSkipIdentify("skipped", false), false);
   assert.equal(shouldShelve("published"), true);
   assert.equal(shouldShelve("duplicate"), true);
+  assert.equal(shouldShelve("draft"), true);
   assert.equal(shouldShelve("identified"), false);
 }
 
@@ -109,12 +111,12 @@ async function collectImages(dir: string, recursive: boolean): Promise<string[]>
 
 function shouldSkipIdentify(status: string | undefined, force: boolean) {
   // published/duplicate stay put even with --force; that record is the upload.
-  if (status === "published" || status === "duplicate") return true;
+  if (status === "published" || status === "duplicate" || status === "draft") return true;
   return status === "identified" && !force;
 }
 
 function shouldShelve(status: unknown) {
-  return status === "published" || status === "duplicate";
+  return status === "published" || status === "duplicate" || status === "draft";
 }
 
 async function exists(file: string) {
@@ -236,8 +238,8 @@ async function identifyFile(file: string, origin: string, cookie: string | undef
   console.log(`${path.basename(file)} ${status} ${occurrences.length}`);
 }
 
-// shortcut: 10 at a time, lower if a folder starts returning vision 502s
-const IDENTIFY_CONCURRENCY = 10;
+// shortcut: 1 at a time; 5 still timed out on this folder
+const IDENTIFY_CONCURRENCY = 1;
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
   const queue = items.slice();
@@ -271,8 +273,9 @@ async function identify(argv: string[]) {
   const dir = flag(argv, "--dir");
   if (!dir) throw new Error("--dir needs a value");
   const licence = flag(argv, "--licence") ?? "cc-by-nc-4.0";
-  const origin = resolveOrigin(argv);
+  const origin = resolveBatchOrigin(argv);
   const cookie = resolveCookie(argv);
+  requireBatchCookie(origin, cookie);
   const force = argv.includes("--force");
   const files = await collectImages(dir, argv.includes("--recursive"));
   let denied = false;
@@ -329,6 +332,11 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
     console.error(`${name} sidecar is not JSON, skipped`);
     return;
   }
+  if (raw.status === "draft" && typeof raw.photo_id === "string" && raw.photo_id) {
+    console.log(`${name} draft ${origin}/collect?edit=${raw.photo_id}`);
+    await shelve(image, doneDir);
+    return;
+  }
   if (shouldShelve(raw.status)) {
     console.log(`${name} skip`);
     await shelve(image, doneDir);
@@ -364,6 +372,7 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
         if (typeof slug === "string" && slug.trim()) form.append("category_slug", slug.trim());
       }
     }
+    form.set("draft", "1");
     form.set("licence_slug", textField(raw.licence_slug));
     form.set("city", textField(raw.city));
     form.set("city_key", textField(raw.city_key));
@@ -386,12 +395,16 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
       process.exit(1);
     }
     if (response.status === 201 || response.status === 409) {
-      const id = JSON.parse(text)?.id;
+      const body = JSON.parse(text);
+      const id = body?.id;
       if (typeof id !== "string" || !id) throw new Error(`collect ${response.status} missing id`);
-      const status = response.status === 201 ? "published" : "duplicate";
+      if (response.status === 201 && body?.status !== "draft") {
+        throw new Error("collect did not create a draft; deploy the draft API and use a founder session");
+      }
+      const status = response.status === 201 ? "draft" : "duplicate";
       await writeSidecar(image, { ...raw, status, photo_id: id, error: null });
-      console.log(`${name} ${status} ${id}`);
-      await shelve(image, doneDir);
+      console.log(`${name} ${status} ${origin}/collect?edit=${id}`);
+      if (shouldShelve(status)) await shelve(image, doneDir);
       return;
     }
     if (response.status === 400 || response.status === 413 || response.status === 429) {
@@ -410,8 +423,9 @@ async function publishFile(sidecarPath: string, origin: string, cookie: string |
 async function publish(argv: string[]) {
   const dir = flag(argv, "--dir");
   if (!dir) throw new Error("--dir needs a value");
-  const origin = resolveOrigin(argv);
+  const origin = resolveBatchOrigin(argv);
   const cookie = resolveCookie(argv);
+  requireBatchCookie(origin, cookie);
   const doneDir = path.resolve(dir, "..", "done");
   for (const sidecar of await collectSidecars(dir, argv.includes("--recursive"))) {
     await publishFile(sidecar, origin, cookie, doneDir);

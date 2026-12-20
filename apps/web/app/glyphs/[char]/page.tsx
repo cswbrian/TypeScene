@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import OwnerEdit from "@/app/photos/[id]/owner-edit";
 import { cropUrl, getGlyphStat, listGlyphSpecimens } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { localeHref, localizedName, pageTitle, parseLocale, placeLabel, t } from "@/lib/i18n";
+import { localizedCanonical, seoAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -17,13 +19,14 @@ export async function generateMetadata({
   if (!character) return {};
   const [stat, sp] = await Promise.all([getGlyphStat(character), searchParams]);
   if (!stat) return {};
-  const url = canonicalUrl(`/glyphs/${encodeURIComponent(character)}`);
-  const title = `${character}｜字景 TypeScene`;
-  const description = `「${character}」字在街頭招牌與日常文字中的 ${stat.specimen_count} 款字例。`;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const url = localizedCanonical(`/glyphs/${encodeURIComponent(character)}`, locale);
+  const title = pageTitle(character, locale);
+  const description = t(locale, "glyph.description", { character, count: stat.specimen_count });
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: seoAlternates(`/glyphs/${encodeURIComponent(character)}`, locale),
     robots: sp.after ? { index: false, follow: true } : undefined,
     openGraph: {
       title,
@@ -46,6 +49,8 @@ export default async function GlyphPage({
   if (!character) notFound();
 
   const sp = await searchParams;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const href = (path: string) => localeHref(path, locale);
   const afterParsed = sp.after ? Number(sp.after) : null;
   const afterId = afterParsed && Number.isSafeInteger(afterParsed) && afterParsed > 0 ? afterParsed : null;
 
@@ -56,19 +61,19 @@ export default async function GlyphPage({
   if (specimens.length === 0) notFound();
 
   const totalCount = stat?.specimen_count ?? specimens.length;
-  const pageUrl = canonicalUrl(`/glyphs/${encodeURIComponent(character)}`);
+  const pageUrl = localizedCanonical(`/glyphs/${encodeURIComponent(character)}`, locale);
   const jsonLd = [
     {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
-      name: `${character}｜字景 TypeScene`,
+      name: pageTitle(character, locale),
       url: pageUrl,
     },
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "圖庫", item: canonicalUrl("/") },
+        { "@type": "ListItem", position: 1, name: t(locale, "nav.gallery"), item: localizedCanonical("/", locale) },
         { "@type": "ListItem", position: 2, name: character, item: pageUrl },
       ],
     },
@@ -78,30 +83,36 @@ export default async function GlyphPage({
     <main className="character-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="character-title">
-        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
+        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
         <h1>{character}</h1>
-        <p className="meta">{`${totalCount} 款字例`}</p>
-        <p className="meta">文字標註未必正確。</p>
+        <p className="meta">{t(locale, "browse.specimenCount", { count: totalCount })}</p>
       </header>
 
       <div className="specimen-list">
         {specimens.map((s, i) => {
-          const place = [s.city, s.country].filter(Boolean).join(", ");
+          const place = placeLabel(s.city, s.city_key, s.country, locale);
+          const fontName = localizedName({ name_zh: s.font_type_name, name_en: s.font_type_name_en }, locale);
           return (
             <article key={s.occurrence_id} className="specimen-card">
-              <Link href={`/photos/${s.photo_id}`} prefetch={false}>
-                <img src={cropUrl(s)} alt={`${character}——字例 ${i + 1}`} loading={i < 4 ? "eager" : "lazy"} />
+              <Link href={href(`/photos/${s.photo_id}`)} prefetch={false}>
+                <img src={cropUrl(s)} alt={t(locale, "glyph.specimenAlt", { character, n: i + 1 })} loading={i < 4 ? "eager" : "lazy"} />
               </Link>
               <div className="specimen-card-links">
-                {s.font_type_slug && s.font_type_name && (
-                  <Link className="specimen-meta" href={`/fonts/${encodeURIComponent(s.font_type_slug)}`} prefetch={false}>
+                {s.font_type_slug && fontName && (
+                  <Link className="specimen-meta" href={href(`/fonts/${encodeURIComponent(s.font_type_slug)}`)} prefetch={false}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 12 5l8 14" /><path d="M7.5 14h9" /></svg>
-                    {s.font_type_name}
+                    {fontName}
+                  </Link>
+                )}
+                {s.calligrapher && (
+                  <Link className="specimen-meta" href={href(`/calligraphers/${encodeURIComponent(s.calligrapher)}`)} prefetch={false}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 3.8-4.5 7-4.5S17.5 16 19 19" /></svg>
+                    {s.calligrapher}
                   </Link>
                 )}
                 {place && (
                   s.city && s.city_key ? (
-                    <Link className="specimen-meta" href={`/cities/${encodeURIComponent(s.city_key)}`} prefetch={false}>
+                    <Link className="specimen-meta" href={href(`/cities/${encodeURIComponent(s.city_key)}`)} prefetch={false}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.2" /></svg>
                       {place}
                     </Link>
@@ -112,21 +123,15 @@ export default async function GlyphPage({
                     </span>
                   )
                 )}
-                {s.contributor_name && s.contributor_handle && (
-                  <Link className="specimen-meta" href={`/contributors/${encodeURIComponent(s.contributor_handle)}`} prefetch={false}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 3.8-4.5 7-4.5S17.5 16 19 19" /></svg>
-                    {s.contributor_name}
-                  </Link>
-                )}
-                <OwnerEdit photoId={s.photo_id} occurrenceId={s.occurrence_id} contributorId={s.contributor_id} />
+                <OwnerEdit photoId={s.photo_id} occurrenceId={s.occurrence_id} contributorId={s.contributor_id} locale={locale} />
               </div>
             </article>
           );
         })}
         {nextAfterId && (
           <div className="wall-pagination">
-            <Link href={`/glyphs/${encodeURIComponent(character)}?after=${nextAfterId}`} className="wall-more" prefetch={false}>
-              下一頁
+            <Link href={href(`/glyphs/${encodeURIComponent(character)}?after=${nextAfterId}`)} className="wall-more" prefetch={false}>
+              {t(locale, "browse.nextPage")}
             </Link>
           </div>
         )}

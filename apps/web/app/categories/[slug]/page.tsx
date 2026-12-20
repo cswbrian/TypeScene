@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PhotoGrid from "@/app/photo-grid";
 import { getCategoryStatBySlug, listPhotosByFilter } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { localeHref, localizedName, pageTitle, parseLocale, t } from "@/lib/i18n";
+import { localizedCanonical, seoAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -16,14 +18,16 @@ export async function generateMetadata({
   const decoded = decodeURIComponent(slug);
   const [stat, sp] = await Promise.all([getCategoryStatBySlug(decoded), searchParams]);
   if (!stat) return {};
-  const title = `${stat.name_zh}｜字景 TypeScene`;
-  const description = `「${stat.name_zh}」類別的街頭中文字體相片檔案，共收錄 ${stat.photo_count} 張相片。`;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const name = localizedName(stat, locale);
+  const title = pageTitle(name, locale);
+  const description = t(locale, "categories.detailDescription", { name, count: stat.photo_count });
   return {
     title,
     description,
-    alternates: { canonical: canonicalUrl(`/categories/${encodeURIComponent(decoded)}`) },
+    alternates: seoAlternates(`/categories/${encodeURIComponent(decoded)}`, locale),
     robots: sp.after ? { index: false, follow: true } : undefined,
-    openGraph: { title, description, url: canonicalUrl(`/categories/${encodeURIComponent(decoded)}`) },
+    openGraph: { title, description, url: localizedCanonical(`/categories/${encodeURIComponent(decoded)}`, locale) },
   };
 }
 
@@ -40,25 +44,29 @@ export default async function CategoryDetailPage({
   if (!stat) notFound();
 
   const sp = await searchParams;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const href = (path: string) => localeHref(path, locale);
+  const name = localizedName(stat, locale);
   const page = await listPhotosByFilter({ categoryId: stat.id }, { cursor: sp.after ?? null, limit: 36 });
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: `${stat.name_zh}｜字景 TypeScene`,
-    url: canonicalUrl(`/categories/${encodeURIComponent(decoded)}`),
+    name: pageTitle(name, locale),
+    url: localizedCanonical(`/categories/${encodeURIComponent(decoded)}`, locale),
   };
 
   return (
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/categories" prefetch={false}>← 所有類別</Link>
-        <h1>{stat.name_zh}</h1>
-        <p className="meta">{`${stat.photo_count} 張相片`}</p>
+        <Link className="back" href={href("/categories")} prefetch={false}>{t(locale, "categories.all")}</Link>
+        <h1>{name}</h1>
+        <p className="meta">{t(locale, "browse.photoCount", { count: stat.photo_count })}</p>
       </header>
       <PhotoGrid
         photos={page.items}
+        locale={locale}
         nextHref={page.nextCursor ? `/categories/${encodeURIComponent(decoded)}?after=${encodeURIComponent(page.nextCursor)}` : null}
       />
     </main>

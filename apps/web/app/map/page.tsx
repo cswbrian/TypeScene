@@ -1,30 +1,37 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { toMapPhotoPoint } from "@/app/api/map/route";
 import { listMapPhotos } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { cityLabel, parseLocale, t } from "@/lib/i18n";
+import { localizedCanonical, seoAlternates } from "@/lib/seo";
 import PhotoMap from "./photo-map";
 
-export const metadata: Metadata = {
-  title: "地圖｜字景 TypeScene",
-  description: "在世界地圖上探索已定位的街頭中文字體相片，縮放瀏覽熱點與縮圖。",
-  alternates: { canonical: canonicalUrl("/map") },
-  openGraph: {
-    title: "地圖｜字景 TypeScene",
-    description: "在世界地圖上探索已定位的街頭中文字體相片，縮放瀏覽熱點與縮圖。",
-    url: canonicalUrl("/map"),
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const title = t(locale, "map.title");
+  const description = t(locale, "map.description");
+  return {
+    title,
+    description,
+    alternates: seoAlternates("/map", locale),
+    openGraph: { title, description, url: localizedCanonical("/map", locale) },
+  };
+}
 
 export default async function MapPage() {
-  const photos = (await listMapPhotos()).map(toMapPhotoPoint);
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const photos = (await listMapPhotos()).map((p) => ({
+    ...toMapPhotoPoint(p),
+    city: cityLabel(p.city_key, p.city, locale) || p.city,
+  }));
 
   return (
     <main className="world-map-page">
-      <h1 className="sr-only">世界字景地圖</h1>
+      <h1 className="sr-only">{t(locale, "map.heading")}</h1>
       {photos.length === 0 ? (
-        <p className="empty">暫無附有定位資料的相片。</p>
+        <p className="empty">{t(locale, "map.empty")}</p>
       ) : (
-        <PhotoMap photos={photos} />
+        <PhotoMap photos={photos} locale={locale} />
       )}
     </main>
   );

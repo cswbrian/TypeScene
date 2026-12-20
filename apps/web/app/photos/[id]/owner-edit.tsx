@@ -2,15 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { fetchClientUser } from "@/lib/client-auth";
+import { localeHref, t, type Locale } from "@/lib/i18n";
 
 export default function OwnerEdit({
   photoId,
   occurrenceId,
   contributorId,
+  locale = "zh-Hant",
 }: {
   photoId: string;
   occurrenceId?: number;
   contributorId?: string | null;
+  locale?: Locale;
 }) {
   const [owned, setOwned] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -30,36 +33,36 @@ export default function OwnerEdit({
     const response = await fetch(glyph ? `/api/glyphs/${occurrenceId}` : `/api/photos/${photoId}`, { method: "DELETE" });
     if (response.ok) {
       if (glyph) window.location.reload();
-      else window.location.assign("/");
+      else window.location.assign(localeHref("/", locale));
       return;
     }
     setConfirming(false);
     setError(response.status === 403
-      ? `你沒有權限刪除${glyph ? "這個字例" : "這張相片"}。`
-      : "無法刪除。請再試一次。");
+      ? t(locale, glyph ? "owner.forbiddenGlyph" : "owner.forbiddenPhoto")
+      : t(locale, "owner.failed"));
   }
 
   if (!owned) return null;
-  const editLabel = glyph ? "編輯字例" : "編輯相片";
-  const deleteLabel = glyph ? "刪除字例" : "刪除相片";
+  const editLabel = t(locale, glyph ? "owner.editGlyph" : "owner.editPhoto");
+  const deleteLabel = t(locale, glyph ? "owner.deleteGlyph" : "owner.deletePhoto");
 
   return (
     <span className={glyph ? "owner-actions is-compact" : "owner-actions"}>
       {confirming ? (
         <span className="owner-confirm">
           <span role="alert">
-            {glyph ? "刪除此字？" : "確定刪除相片？"}
+            {t(locale, glyph ? "owner.confirmGlyph" : "owner.confirmPhoto")}
           </span>
-          <button type="button" className="owner-text-btn" onClick={() => setConfirming(false)}>取消</button>
-          <button type="button" className="owner-text-btn is-danger" onClick={remove}>刪除</button>
+          <button type="button" className="owner-text-btn" onClick={() => setConfirming(false)}>{t(locale, "owner.cancel")}</button>
+          <button type="button" className="owner-text-btn is-danger" onClick={remove}>{t(locale, "owner.delete")}</button>
         </span>
       ) : (
         <>
           <a
             className="owner-icon-btn edit-photo"
-            href={`/collect?edit=${photoId}`}
+            href={localeHref(`/collect?edit=${photoId}`, locale)}
             aria-label={editLabel}
-            title="編輯"
+            title={t(locale, "owner.edit")}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 20h4l11-11-4-4L4 16v4Z" />
@@ -70,7 +73,7 @@ export default function OwnerEdit({
             type="button"
             className="owner-icon-btn"
             aria-label={deleteLabel}
-            title="刪除"
+            title={t(locale, "owner.delete")}
             onClick={() => { setError(""); setConfirming(true); }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">

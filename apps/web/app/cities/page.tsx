@@ -1,32 +1,39 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { listCityStats } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { cityLabel, localeHref, parseLocale, t } from "@/lib/i18n";
+import { seoAlternates } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "城市｜字景 TypeScene",
-  description: "依城市瀏覽街頭中文字體相片檔案。",
-  alternates: { canonical: canonicalUrl("/cities") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  return {
+    title: t(locale, "cities.title"),
+    description: t(locale, "cities.description"),
+    alternates: seoAlternates("/cities", locale),
+  };
+}
 
 export default async function CitiesIndexPage() {
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const href = (path: string) => localeHref(path, locale);
   const cities = await listCityStats();
   return (
     <main className="browse-page">
       <header className="browse-header">
-        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
-        <h1>城市</h1>
-        <p className="meta">{`${cities.length} 個城市`}</p>
+        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+        <h1>{t(locale, "cities.heading")}</h1>
+        <p className="meta">{t(locale, "cities.count", { count: cities.length })}</p>
       </header>
       {cities.length === 0 ? (
-        <p className="empty">尚未收錄城市資料。</p>
+        <p className="empty">{t(locale, "cities.empty")}</p>
       ) : (
         <ul className="browse-index-list">
           {cities.map((c) => (
             <li key={c.city_key}>
-              <Link href={`/cities/${encodeURIComponent(c.city_key)}`} prefetch={false}>
-                <span>{c.city_name}</span>
-                <span className="meta">{`${c.photo_count} 張相片`}</span>
+              <Link href={href(`/cities/${encodeURIComponent(c.city_key)}`)} prefetch={false}>
+                <span>{cityLabel(c.city_key, c.city_name, locale)}</span>
+                <span className="meta">{t(locale, "browse.photoCount", { count: c.photo_count })}</span>
               </Link>
             </li>
           ))}

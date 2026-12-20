@@ -14,14 +14,15 @@ import {
   type MapCityJump,
   type MapPhotoPoint,
 } from "./map-data";
+import { localeHref, t, type Locale } from "@/lib/i18n";
 
 maplibregl.setWorkerUrl(workerUrl);
 
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const DEFAULT_CENTER: [number, number] = [114.13, 22.36];
-const DEFAULT_ZOOM = 11.2;
+const DEFAULT_ZOOM = 10.2;
 
-export default function PhotoMap({ photos }: { photos: MapPhotoPoint[] }) {
+export default function PhotoMap({ photos, locale = "zh-Hant" }: { photos: MapPhotoPoint[]; locale?: Locale }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const cities = useMemo(() => groupMapCities(photos), [photos]);
@@ -85,12 +86,12 @@ export default function PhotoMap({ photos }: { photos: MapPhotoPoint[] }) {
         if (markers.has(p.id)) continue;
         const link = document.createElement("a");
         link.className = "map-thumb";
-        link.href = `/photos/${encodeURIComponent(p.id)}`;
-        link.title = p.city ?? "檢視相片";
+        link.href = localeHref(`/photos/${encodeURIComponent(p.id)}`, locale);
+        link.title = p.city ?? t(locale, "map.viewPhoto");
 
         const img = document.createElement("img");
         img.src = p.thumb;
-        img.alt = p.city ? `${p.city} 相片` : "字景相片";
+        img.alt = p.city ? t(locale, "map.photoAlt", { city: p.city }) : t(locale, "map.photoAltFallback");
         img.loading = "lazy";
         img.decoding = "async";
         link.appendChild(img);
@@ -160,12 +161,12 @@ export default function PhotoMap({ photos }: { photos: MapPhotoPoint[] }) {
       mapRef.current = null;
       map.remove();
     };
-  }, [photos]);
+  }, [photos, locale]);
 
   return (
     <>
       {cities.length > 0 && (
-        <div className="map-city-bar" role="toolbar" aria-label="跳至城市">
+        <div className="map-city-bar" role="toolbar" aria-label={t(locale, "map.jumpCities")}>
           {cities.map((c) => (
             <button key={c.city} type="button" className="map-city-btn" onClick={() => jumpToCity(c)}>
               {c.city}
@@ -174,7 +175,7 @@ export default function PhotoMap({ photos }: { photos: MapPhotoPoint[] }) {
           ))}
         </div>
       )}
-      <div ref={containerRef} className="world-map-canvas" aria-label="世界字景相片地圖" />
+      <div ref={containerRef} className="world-map-canvas" aria-label={t(locale, "map.canvas")} />
     </>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { WallSort } from "@/lib/db";
+import { localeHref, t, type Locale } from "@/lib/i18n";
 
 export type WallTile = {
   occurrenceId: number;
@@ -18,11 +19,13 @@ export default function CharacterWall({
   initialCursor = null,
   sort = "popular",
   canLoadMore = false,
+  locale = "zh-Hant",
 }: {
   tiles: WallTile[];
   initialCursor?: string | null;
   sort?: WallSort;
   canLoadMore?: boolean;
+  locale?: Locale;
 }) {
   const [tiles, setTiles] = useState(initialTiles);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
@@ -88,7 +91,9 @@ export default function CharacterWall({
             if (!data) return;
             setTiles((prev) => {
               const seen = new Set(prev.map((t) => t.occurrenceId));
-              const next = data.tiles.filter((t) => !seen.has(t.occurrenceId));
+              const next = data.tiles
+                .filter((t) => !seen.has(t.occurrenceId))
+                .map((tile) => ({ ...tile, href: localeHref(tile.href, locale) }));
               return next.length > 0 ? [...prev, ...next] : prev;
             });
             setCursor(data.nextCursor);
@@ -120,11 +125,11 @@ export default function CharacterWall({
       {canLoadMore && cursor && (
         <div ref={sentinelRef} className="wall-pagination">
           <Link
-            href={sort === "recent" ? `/?sort=recent&after=${encodeURIComponent(cursor)}` : `/?after=${encodeURIComponent(cursor)}`}
+            href={localeHref(sort === "recent" ? `/?sort=recent&after=${encodeURIComponent(cursor)}` : `/?after=${encodeURIComponent(cursor)}`, locale)}
             className="wall-more"
             prefetch={false}
           >
-            {loading ? "載入中⋯" : "載入更多"}
+            {loading ? t(locale, "wall.loading") : t(locale, "wall.loadMore")}
           </Link>
         </div>
       )}

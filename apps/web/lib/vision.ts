@@ -15,7 +15,6 @@ export const VISION_CATEGORIES = [
 ] as const;
 
 export const DEFAULT_VISION_MODEL = "google/gemini-3.8-flash";
-export const FALLBACK_VISION_MODEL = "qwen/qwen2.5-vl-72b-instruct";
 export const MAX_VISION_IMAGE_BYTES = 5_000_000;
 
 export const VISION_PROMPT = `Locate individual Chinese characters in the whole photograph across all signs and text sizes.
@@ -134,7 +133,7 @@ async function callOpenRouter(params: {
   return { boxes, category_slugs, category_slug: category_slugs[0] ?? "" };
 }
 
-function logVision(event: "vision_ok" | "vision_fail" | "vision_fallback", fields: Record<string, unknown>) {
+function logVision(event: "vision_ok" | "vision_fail" | "vision_retry", fields: Record<string, unknown>) {
   console.log(JSON.stringify({ event, ...fields }));
 }
 
@@ -142,12 +141,10 @@ export async function detectCharacters(params: {
   jpeg: Uint8Array;
   apiKey: string;
   model?: string | null;
-  fallbackModel?: string | null;
   fetchImpl?: typeof fetch;
 }): Promise<{ boxes: Suggestion[]; category_slugs: string[]; category_slug: string }> {
   const fetchImpl = params.fetchImpl ?? fetch;
   const primary = resolveVisionModel(params.model);
-  const fallback = params.fallbackModel === undefined ? FALLBACK_VISION_MODEL : params.fallbackModel?.trim() || "";
   const base64Jpeg = uint8ToBase64(params.jpeg);
   const started = Date.now();
   const bytes = params.jpeg.byteLength;
@@ -157,42 +154,30 @@ export async function detectCharacters(params: {
     logVision("vision_ok", { model: primary, boxes: result.boxes.length, bytes, ms: Date.now() - started });
     return result;
   } catch (primaryErr) {
-    if (!fallback || fallback === primary) {
-      logVision("vision_fail", {
-        model: primary,
-        bytes,
-        ms: Date.now() - started,
-        error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
-      });
-      throw primaryErr;
-    }
-    logVision("vision_fallback", {
-      primary,
-      fallback,
+    logVision("vision_retry", {
+      model: primary,
       bytes,
       ms: Date.now() - started,
       error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
     });
     try {
-      const result = await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: fallback, fetchImpl });
+      const result = await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: primary, fetchImpl });
       logVision("vision_ok", {
-        model: fallback,
-        via: "fallback",
-        primary,
+        model: primary,
+        via: "retry",
         boxes: result.boxes.length,
         bytes,
         ms: Date.now() - started,
       });
       return result;
-    } catch (fallbackErr) {
+    } catch (retryErr) {
       logVision("vision_fail", {
-        primary,
-        fallback,
+        model: primary,
         bytes,
         ms: Date.now() - started,
-        error: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+        error: retryErr instanceof Error ? retryErr.message : String(retryErr),
       });
-      throw fallbackErr;
+      throw retryErr;
     }
   }
 }

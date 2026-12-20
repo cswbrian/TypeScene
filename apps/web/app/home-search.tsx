@@ -2,15 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { localeHref, t, type Locale } from "@/lib/i18n";
 
 const DEBOUNCE_MS = 300;
 
-function searchHref(raw: string): string {
+function searchHref(raw: string, locale: Locale): string {
   const q = raw.trim();
-  return q ? `/?q=${encodeURIComponent(q)}` : "/";
+  return localeHref(q ? `/?q=${encodeURIComponent(q)}` : "/", locale);
 }
 
-export default function HomeSearch({ query }: { query: string }) {
+export default function HomeSearch({ query, locale }: { query: string; locale: Locale }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -30,7 +31,7 @@ export default function HomeSearch({ query }: { query: string }) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const href = searchHref(next);
+    const href = searchHref(next, locale);
     const current = `${window.location.pathname}${window.location.search}`;
     if (current === href || (href === "/" && current === "/?")) return;
     router.replace(href, { scroll: false });
@@ -45,7 +46,7 @@ export default function HomeSearch({ query }: { query: string }) {
     <form
       className="filters"
       method="get"
-      action="/"
+      action={localeHref("/", locale)}
       role="search"
       onSubmit={(event) => {
         event.preventDefault();
@@ -60,8 +61,8 @@ export default function HomeSearch({ query }: { query: string }) {
         ref={inputRef}
         type="search"
         name="q"
-        aria-label="搜尋文字"
-        placeholder="搜尋文字，如：龍、龍城"
+        aria-label={t(locale, "home.search")}
+        placeholder={t(locale, "home.searchPlaceholder")}
         value={value}
         autoComplete="off"
         onChange={(event) => {
@@ -77,7 +78,7 @@ export default function HomeSearch({ query }: { query: string }) {
           schedule(event.currentTarget.value);
         }}
       />
-      <button type="submit" className="sr-only">搜尋</button>
+      <button type="submit" className="sr-only">{t(locale, "home.searchSubmit")}</button>
     </form>
   );
 }

@@ -10,7 +10,7 @@ Concise reference for how TypeScene runs locally and how it is designed to run o
 | Runtime | Cloudflare Workers (`@cloudflare/vite-plugin`) | Simulated locally via Miniflare in `vite dev` |
 | Database | Cloudflare D1 (`DB`) | SQLite migrations in [`packages/db/migrations/`](../packages/db/migrations/) |
 | Object Storage | Cloudflare R2 (`IMAGES`) | Originals, thumbnails, and character crops (`photos/<sha256>/...`) |
-| Vision AI | OpenRouter (Gemini Flash, Qwen VL fallback) | Protects against HK/Asia PoP geo-blocks and enforces prepaid spend caps |
+| Vision AI | OpenRouter Gemini Flash, one retry | Qwen VL boxes often miss the characters, so a failed Gemini call retries Gemini and then returns 502 |
 
 ## 2. Public Routes & Caching Strategy
 
@@ -27,7 +27,7 @@ Concise reference for how TypeScene runs locally and how it is designed to run o
 3. Contributor reviews, adjusts, or draws character boxes manually, confirms metadata and licence, and submits multipart form data to `POST /api/collect`.
 4. [`publish`](../apps/web/lib/publish.ts) validates image headers, bounding boxes, and Han character labels, hashes the original JPEG (`SHA-256` prefix) for idempotent duplicate protection (`409`), uploads objects to R2 with rollback on failure, and writes `photos`, `glyphs`, and `glyph_occurrences` in a single D1 batch.
 
-Founder attribute backfill (`pnpm run rescan`) uses `PATCH /api/photos/:id/attributes` to fill missing fonts and categories and does not rewrite R2 objects. Batch collect (`pnpm run batch-collect`) reuses `POST /api/collect/characters` and `POST /api/collect`. Plan: [`2026-12-17-attribute-rescan-and-batch-collect.md`](superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md).
+Founder attribute backfill (`pnpm run rescan`) uses `PATCH /api/photos/:id/attributes` to fill missing fonts and categories and does not rewrite R2 objects. Batch collect (`pnpm run batch-collect`) reuses production `POST /api/collect/characters` and `POST /api/collect` with the founder session cookie, stores uploads as `draft`, prints `/collect?edit=<id>` for review, and moves uploaded files to `done/`. Save keeps the draft hidden; Publish sets `published`. Plan: [`2026-12-17-attribute-rescan-and-batch-collect.md`](superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md).
 
 ## 4. Roadmap to Production
 

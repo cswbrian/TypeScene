@@ -23,6 +23,18 @@ export function resolveOrigin(argv: string[]): string {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : "http://localhost:5173";
 }
 
+export function resolveBatchOrigin(argv: string[]): string {
+  const i = argv.indexOf("--origin");
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : "https://typescene.monsoonclub.co";
+}
+
+export function requireBatchCookie(origin: string, cookie: string | undefined) {
+  const host = new URL(origin).hostname;
+  if (host !== "localhost" && host !== "127.0.0.1" && !cookie) {
+    throw new Error("production batch needs TYPESCENE_SESSION or --cookie with the founder __Host-session");
+  }
+}
+
 export function resolveCookie(argv: string[]): string | undefined {
   const i = argv.indexOf("--cookie");
   const cookie = i >= 0 && argv[i + 1] ? argv[i + 1] : process.env.TYPESCENE_SESSION;

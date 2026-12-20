@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cropUrl, getFontStatBySlug, listSpecimensByFont } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { localeHref, localizedName, pageTitle, parseLocale, t } from "@/lib/i18n";
+import { localizedCanonical, seoAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -15,14 +17,16 @@ export async function generateMetadata({
   const decoded = decodeURIComponent(slug);
   const [stat, sp] = await Promise.all([getFontStatBySlug(decoded), searchParams]);
   if (!stat) return {};
-  const title = `${stat.name_zh}｜字景 TypeScene`;
-  const description = `「${stat.name_zh}」街頭中文字體檔案，共收錄 ${stat.specimen_count} 款字例。`;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const name = localizedName(stat, locale);
+  const title = pageTitle(name, locale);
+  const description = t(locale, "fonts.detailDescription", { name, count: stat.specimen_count });
   return {
     title,
     description,
-    alternates: { canonical: canonicalUrl(`/fonts/${encodeURIComponent(decoded)}`) },
+    alternates: seoAlternates(`/fonts/${encodeURIComponent(decoded)}`, locale),
     robots: sp.after ? { index: false, follow: true } : undefined,
-    openGraph: { title, description, url: canonicalUrl(`/fonts/${encodeURIComponent(decoded)}`) },
+    openGraph: { title, description, url: localizedCanonical(`/fonts/${encodeURIComponent(decoded)}`, locale) },
   };
 }
 
@@ -39,6 +43,9 @@ export default async function FontDetailPage({
   if (!stat) notFound();
 
   const sp = await searchParams;
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const href = (path: string) => localeHref(path, locale);
+  const name = localizedName(stat, locale);
   const afterParsed = sp.after ? Number(sp.after) : null;
   const afterId = afterParsed && Number.isSafeInteger(afterParsed) && afterParsed > 0 ? afterParsed : null;
   const page = await listSpecimensByFont(stat.slug, { afterId, limit: 48 });
@@ -46,33 +53,33 @@ export default async function FontDetailPage({
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: `${stat.name_zh}｜字景 TypeScene`,
-    url: canonicalUrl(`/fonts/${encodeURIComponent(decoded)}`),
+    name: pageTitle(name, locale),
+    url: localizedCanonical(`/fonts/${encodeURIComponent(decoded)}`, locale),
   };
 
   return (
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href="/fonts" prefetch={false}>← 所有字體</Link>
-        <h1>{stat.name_zh}</h1>
-        <p className="meta">{`${stat.specimen_count} 款字例`}</p>
+        <Link className="back" href={href("/fonts")} prefetch={false}>{t(locale, "fonts.all")}</Link>
+        <h1>{name}</h1>
+        <p className="meta">{t(locale, "browse.specimenCount", { count: stat.specimen_count })}</p>
       </header>
       {page.items.length === 0 ? (
-        <p className="empty">此書體暫無已標註的字例。</p>
+        <p className="empty">{t(locale, "fonts.empty")}</p>
       ) : (
         <>
           <div className="character-wall">
             {page.items.map((item, index) => (
               <Link
                 key={item.occurrence_id}
-                href={`/photos/${item.photo_id}`}
+                href={href(`/photos/${item.photo_id}`)}
                 className="specimen"
                 prefetch={false}
               >
                 <img
                   src={cropUrl(item)}
-                  alt={item.label ? `${item.label}（${stat.name_zh}）` : stat.name_zh}
+                  alt={item.label ? `${item.label} (${name})` : name}
                   loading={index < 8 ? "eager" : "lazy"}
                   decoding="async"
                 />
@@ -81,8 +88,8 @@ export default async function FontDetailPage({
           </div>
           {page.nextAfterId && (
             <div className="wall-pagination">
-              <Link href={`/fonts/${encodeURIComponent(decoded)}?after=${page.nextAfterId}`} className="wall-more" prefetch={false}>
-                下一頁
+              <Link href={href(`/fonts/${encodeURIComponent(decoded)}?after=${page.nextAfterId}`)} className="wall-more" prefetch={false}>
+                {t(locale, "browse.nextPage")}
               </Link>
             </div>
           )}

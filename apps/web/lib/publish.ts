@@ -10,6 +10,7 @@ type Archive = Pick<typeof env, "DB" | "IMAGES">;
 
 export type PublishOptions = {
   requireModeration?: boolean;
+  asDraft?: boolean;
 };
 
 export const MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
@@ -39,6 +40,7 @@ type ValidatedPayload = {
   city: string | null;
   cityKey: string | null;
   country: string | null;
+  calligrapher: string | null;
   date: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -210,6 +212,13 @@ async function validateSubmission(
   }
   if (city.length > 100 || country.length > 100) return { response: invalid("city_or_country_too_long") };
 
+  const rawCalligrapher = data.get("calligrapher");
+  if (rawCalligrapher != null && typeof rawCalligrapher !== "string") {
+    return { response: invalid("bad_calligrapher") };
+  }
+  const calligrapher = typeof rawCalligrapher === "string" ? rawCalligrapher.trim() : "";
+  if (calligrapher.length > 80) return { response: invalid("calligrapher_too_long") };
+
   const lat = data.get("lat"), lng = data.get("lng");
   const latitude = lat ? Number(lat) : null, longitude = lng ? Number(lng) : null;
   if (
@@ -244,6 +253,7 @@ async function validateSubmission(
       city: city || null,
       cityKey: listed?.key ?? null,
       country: country || null,
+      calligrapher: calligrapher || null,
       date: typeof rawDate === "string" && rawDate ? rawDate : null,
       latitude,
       longitude,
@@ -306,12 +316,12 @@ export async function publish(
   const duplicate = () => Response.json({ id }, { status: 409 });
   if (await DB.prepare("SELECT id FROM photos WHERE id=?").bind(id).first()) return duplicate();
 
-  const status = options.requireModeration ? "pending" : "published";
+  const status = options.asDraft ? "draft" : options.requireModeration ? "pending" : "published";
   const statements = [
     DB.prepare(`
-      INSERT INTO photos (id, contributor_id, category_id, licence_id, city, city_key, country, lat, lng,
+      INSERT INTO photos (id, contributor_id, category_id, licence_id, city, city_key, country, calligrapher, lat, lng,
         date_photographed, width, height, metadata_json, r2_original_key, r2_thumb_key, status, published_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${status === "published" ? "datetime('now')" : "NULL"})`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${status === "published" ? "datetime('now')" : "NULL"})`)
       .bind(
         id,
         contributorId,
@@ -320,6 +330,7 @@ export async function publish(
         p.city,
         p.cityKey,
         p.country,
+        p.calligrapher,
         p.latitude,
         p.longitude,
         p.date,
@@ -377,7 +388,7 @@ export async function updatePhoto(
   userId: string,
 ) {
   const existing = await DB.prepare(
-    "SELECT id, contributor_id, category_id, city_key, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
+    "SELECT id, contributor_id, category_id, city_key, calligrapher, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
   )
     .bind(photoId)
     .first<{
@@ -385,6 +396,7 @@ export async function updatePhoto(
       contributor_id: string | null;
       category_id: number | null;
       city_key: string | null;
+      calligrapher: string | null;
       r2_original_key: string;
       r2_thumb_key: string;
       status: string;
@@ -400,6 +412,8 @@ export async function updatePhoto(
   const validated = await validateSubmission(data, DB);
   if ("response" in validated) return validated.response;
   const p = validated.payload;
+  const nextStatus = existing.status === "draft" && data.get("publish") === "1" ? "published" : existing.status;
+  const syncPublic = nextStatus === "published";
 
   const [oldCrops, oldCats] = await Promise.all([
     DB.prepare("SELECT label, r2_crop_key, font_type_slug FROM glyph_occurrences WHERE photo_id = ?")
@@ -428,10 +442,12 @@ export async function updatePhoto(
   const statements = [
     DB.prepare(`
       UPDATE photos
-      SET category_id = ?, licence_id = ?, city = ?, city_key = ?, country = ?,
+      SET category_id = ?, licence_id = ?, city = ?, city_key = ?, country = ?, calligrapher = ?,
           lat = ?, lng = ?, date_photographed = ?, width = ?, height = ?,
           metadata_json = COALESCE(?, metadata_json),
-          r2_original_key = ?, r2_thumb_key = ?
+          r2_original_key = ?, r2_thumb_key = ?,
+          status = ?,
+          published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN datetime('now') ELSE published_at END
       WHERE id = ? AND contributor_id = ?
     `).bind(
       p.categoryIds[0] ?? null,
@@ -439,6 +455,7 @@ export async function updatePhoto(
       p.city,
       p.cityKey,
       p.country,
+      p.calligrapher,
       p.latitude,
       p.longitude,
       p.date,
@@ -447,6 +464,8 @@ export async function updatePhoto(
       p.metadataJson,
       keys[0],
       keys[1],
+      nextStatus,
+      nextStatus,
       photoId,
       userId,
     ),
@@ -454,13 +473,15 @@ export async function updatePhoto(
     DB.prepare("DELETE FROM glyph_occurrences WHERE photo_id = ?").bind(photoId),
     ...buildOccurrenceStatements(DB, photoId, p.occurrences, keys.slice(2)),
     DB.prepare("DELETE FROM glyphs WHERE id NOT IN (SELECT DISTINCT glyph_id FROM glyph_occurrences)"),
-    ...buildStatsSyncStatements(DB, {
-      labels: [...oldLabels, ...p.occurrences.map(o => o.label)],
-      cityKeys: [existing.city_key, p.cityKey],
-      categoryIds: [existing.category_id, ...oldCatIds, ...p.categoryIds],
-      contributorIds: [existing.contributor_id],
-      fontSlugs: [...oldFonts, ...p.occurrences.map(o => o.font_type_slug)],
-    }),
+    ...(syncPublic
+      ? buildStatsSyncStatements(DB, {
+          labels: [...oldLabels, ...p.occurrences.map(o => o.label)],
+          cityKeys: [existing.city_key, p.cityKey],
+          categoryIds: [existing.category_id, ...oldCatIds, ...p.categoryIds],
+          contributorIds: [existing.contributor_id],
+          fontSlugs: [...oldFonts, ...p.occurrences.map(o => o.font_type_slug)],
+        })
+      : []),
   ];
 
   const written: string[] = [];
@@ -486,12 +507,17 @@ export async function updatePhoto(
   if (obsolete.length) {
     await IMAGES.delete(obsolete).catch(() => undefined);
   }
-  await purgePublicPaths(getAppEnv().APP_ORIGIN, [
-    `/photos/${photoId}`,
-    ...new Set([...oldLabels, ...p.occurrences.map(o => o.label)]).values(),
-  ].map(x => (x.startsWith("/") ? x : `/glyphs/${encodeURIComponent(x)}`)), getAppEnv().CF_VERSION_METADATA?.id);
+  if (syncPublic) {
+    await purgePublicPaths(getAppEnv().APP_ORIGIN, [
+      `/photos/${photoId}`,
+      ...new Set([...oldLabels, ...p.occurrences.map(o => o.label)]).values(),
+    ].map(x => (x.startsWith("/") ? x : `/glyphs/${encodeURIComponent(x)}`)).concat(
+      [...new Set([existing.calligrapher, p.calligrapher].filter((name): name is string => !!name))]
+        .map(name => `/calligraphers/${encodeURIComponent(name)}`),
+    ), getAppEnv().CF_VERSION_METADATA?.id);
+  }
 
-  return Response.json({ id: photoId, status: existing.status }, { status: 200 });
+  return Response.json({ id: photoId, status: nextStatus }, { status: 200 });
 }
 
 export async function deletePhoto(
@@ -500,7 +526,7 @@ export async function deletePhoto(
   userId: string,
 ) {
   const existing = await DB.prepare(
-    "SELECT id, contributor_id, category_id, city_key, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
+    "SELECT id, contributor_id, category_id, city_key, calligrapher, r2_original_key, r2_thumb_key, status FROM photos WHERE id = ?",
   )
     .bind(photoId)
     .first<{
@@ -508,6 +534,7 @@ export async function deletePhoto(
       contributor_id: string | null;
       category_id: number | null;
       city_key: string | null;
+      calligrapher: string | null;
       r2_original_key: string;
       r2_thumb_key: string;
       status: string;
@@ -556,6 +583,7 @@ export async function deletePhoto(
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${photoId}`,
     ...[...new Set(labels)].map(l => `/glyphs/${encodeURIComponent(l)}`),
+    ...(existing.calligrapher ? [`/calligraphers/${encodeURIComponent(existing.calligrapher)}`] : []),
   ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }
@@ -568,7 +596,7 @@ export async function deleteGlyph(
   const { DB, IMAGES } = archive;
   const row = await DB.prepare(
     `
-    SELECT o.id, o.photo_id, o.label, o.r2_crop_key, o.font_type_slug, p.contributor_id
+    SELECT o.id, o.photo_id, o.label, o.r2_crop_key, o.font_type_slug, p.contributor_id, p.calligrapher
     FROM glyph_occurrences o
     JOIN photos p ON p.id = o.photo_id
     WHERE o.id = ?
@@ -582,6 +610,7 @@ export async function deleteGlyph(
       r2_crop_key: string;
       font_type_slug: string | null;
       contributor_id: string | null;
+      calligrapher: string | null;
     }>();
 
   if (!row) return new Response("找不到這個字例。", { status: 404 });
@@ -608,6 +637,7 @@ export async function deleteGlyph(
   await purgePublicPaths(getAppEnv().APP_ORIGIN, [
     `/photos/${row.photo_id}`,
     `/glyphs/${encodeURIComponent(row.label)}`,
+    ...(row.calligrapher ? [`/calligraphers/${encodeURIComponent(row.calligrapher)}`] : []),
   ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }

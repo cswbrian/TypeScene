@@ -7,7 +7,6 @@ export type AppEnv = typeof env & {
   GOOGLE_CLIENT_SECRET?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
-  OPENROUTER_FALLBACK_MODEL?: string;
   AI_ENABLED?: string;
   AI_DAILY_LIMIT?: string;
   UPLOAD_DAILY_LIMIT?: string;

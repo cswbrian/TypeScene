@@ -17,11 +17,13 @@ export type PhotoRow = {
   metadata_json?: string | null;
   contributor_name?: string | null;
   contributor_handle?: string | null;
+  calligrapher?: string | null;
   r2_original_key: string;
   r2_thumb_key: string;
   status: string;
   category_slug: string | null;
   category_name: string | null;
+  category_name_en?: string | null;
   licence_slug: string | null;
 };
 
@@ -35,6 +37,8 @@ export type OccurrenceRow = {
   cluster_label: string | null;
   font_type_slug?: string | null;
   font_type_name?: string | null;
+  font_type_name_en?: string | null;
+  calligrapher?: string | null;
   bbox_x: number;
   bbox_y: number;
   bbox_w: number;
@@ -50,6 +54,8 @@ export type GlyphSpecimen = {
   focus_rank: string | null;
   font_type_slug?: string | null;
   font_type_name?: string | null;
+  font_type_name_en?: string | null;
+  calligrapher?: string | null;
   city: string | null;
   city_key?: string | null;
   country: string | null;
@@ -81,10 +87,10 @@ export async function getPhoto(id: string): Promise<PhotoRow | null> {
   const row = await env.DB.prepare(
     `
     SELECT p.id, p.contributor_id, p.country, p.city, p.city_key, p.lat, p.lng, p.description, p.date_photographed,
-           p.extracted_text_raw, p.width, p.height, p.metadata_json,
+           p.calligrapher, p.extracted_text_raw, p.width, p.height, p.metadata_json,
            p.r2_original_key, p.r2_thumb_key, p.status,
            u.display_name AS contributor_name, u.handle AS contributor_handle,
-           c.slug AS category_slug, c.name_zh AS category_name, l.slug AS licence_slug
+           c.slug AS category_slug, c.name_zh AS category_name, c.name_en AS category_name_en, l.slug AS licence_slug
     FROM photos p
     LEFT JOIN users u ON u.id = p.contributor_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -101,9 +107,10 @@ export async function listOccurrences(photoId: string): Promise<OccurrenceRow[]>
   const res = await env.DB.prepare(
     `
     SELECT o.id, o.photo_id, o.label, o.ocr_raw_char, o.r2_crop_key, o.focus_rank, o.cluster_label,
-           o.font_type_slug, ft.name_zh AS font_type_name,
+           o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            o.bbox_x, o.bbox_y, o.bbox_w, o.bbox_h
     FROM glyph_occurrences o
+    JOIN photos p ON p.id = o.photo_id
     LEFT JOIN font_types ft ON ft.slug = o.font_type_slug
     WHERE o.photo_id = ?
     ORDER BY CASE o.focus_rank WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 ELSE 2 END, o.id
@@ -114,10 +121,10 @@ export async function listOccurrences(photoId: string): Promise<OccurrenceRow[]>
   return res.results ?? [];
 }
 
-export async function listPhotoCategories(photoId: string): Promise<{ slug: string; name_zh: string }[]> {
+export async function listPhotoCategories(photoId: string): Promise<{ slug: string; name_zh: string; name_en: string }[]> {
   const res = await env.DB.prepare(
     `
-    SELECT c.slug, c.name_zh
+    SELECT c.slug, c.name_zh, c.name_en
     FROM photo_categories pc
     JOIN categories c ON c.id = pc.category_id
     WHERE pc.photo_id = ?
@@ -125,7 +132,7 @@ export async function listPhotoCategories(photoId: string): Promise<{ slug: stri
     `,
   )
     .bind(photoId)
-    .all<{ slug: string; name_zh: string }>();
+    .all<{ slug: string; name_zh: string; name_en: string }>();
   return res.results ?? [];
 }
 
@@ -138,7 +145,7 @@ export async function listGlyphSpecimens(
   const res = await env.DB.prepare(
     `
     SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
-           o.font_type_slug, ft.name_zh AS font_type_name,
+           o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
     FROM glyph_occurrences o
     JOIN photos p ON p.id = o.photo_id
@@ -288,10 +295,10 @@ export async function findGlyphStatsByLabels(labels: string[]): Promise<WallGlyp
   return unique.map(l => byLabel.get(l)).filter((r): r is WallGlyph => Boolean(r));
 }
 
-export async function listCategories(): Promise<{ slug: string; name_zh: string; group_kind: string }[]> {
+export async function listCategories(): Promise<{ slug: string; name_zh: string; name_en: string; group_kind: string }[]> {
   const res = await env.DB.prepare(
-    `SELECT slug, name_zh, group_kind FROM categories ORDER BY sort_order`,
-  ).all<{ slug: string; name_zh: string; group_kind: string }>();
+    `SELECT slug, name_zh, name_en, group_kind FROM categories ORDER BY sort_order`,
+  ).all<{ slug: string; name_zh: string; name_en: string; group_kind: string }>();
   return res.results ?? [];
 }
 
@@ -306,6 +313,18 @@ export async function listFontTypes(): Promise<FontTypeOption[]> {
     `SELECT slug, name_zh, name_en FROM font_types ORDER BY sort_order`,
   ).all<FontTypeOption>();
   return res.results ?? [];
+}
+
+export async function listCalligrapherNames(): Promise<string[]> {
+  const res = await env.DB.prepare(
+    `
+    SELECT DISTINCT calligrapher
+    FROM photos
+    WHERE status = 'published' AND calligrapher IS NOT NULL AND calligrapher != ''
+    ORDER BY calligrapher
+    `,
+  ).all<{ calligrapher: string }>();
+  return (res.results ?? []).map(r => r.calligrapher);
 }
 
 export type FontStat = FontTypeOption & {
@@ -347,7 +366,7 @@ export async function listSpecimensByFont(
   const res = await env.DB.prepare(
     `
     SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
-           o.font_type_slug, ft.name_zh AS font_type_name,
+           o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
     FROM glyph_occurrences o
     JOIN photos p ON p.id = o.photo_id
@@ -359,6 +378,52 @@ export async function listSpecimensByFont(
     `,
   )
     .bind(fontSlug, afterId, afterId, limit + 1)
+    .all<GlyphSpecimen>();
+  const rows = res.results ?? [];
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  return {
+    items,
+    nextAfterId: hasMore && items.length > 0 ? items[items.length - 1].occurrence_id : null,
+  };
+}
+
+export async function getCalligrapherStat(name: string): Promise<{ name: string; specimen_count: number } | null> {
+  const row = await env.DB.prepare(
+    `
+    SELECT p.calligrapher AS name, COUNT(*) AS specimen_count
+    FROM glyph_occurrences o
+    JOIN photos p ON p.id = o.photo_id
+    WHERE p.calligrapher = ? AND p.status = 'published'
+    GROUP BY p.calligrapher
+    `,
+  )
+    .bind(name)
+    .first<{ name: string; specimen_count: number }>();
+  return row ?? null;
+}
+
+export async function listSpecimensByCalligrapher(
+  name: string,
+  options: { afterId?: number | null; limit?: number } = {},
+): Promise<{ items: GlyphSpecimen[]; nextAfterId: number | null }> {
+  const limit = Math.min(Math.max(options.limit ?? 48, 1), 100);
+  const afterId = options.afterId ?? null;
+  const res = await env.DB.prepare(
+    `
+    SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
+           o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
+           p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
+    FROM glyph_occurrences o
+    JOIN photos p ON p.id = o.photo_id
+    LEFT JOIN users u ON u.id = p.contributor_id
+    LEFT JOIN font_types ft ON ft.slug = o.font_type_slug
+    WHERE p.calligrapher = ? AND p.status = 'published' AND (? IS NULL OR o.id < ?)
+    ORDER BY o.id DESC
+    LIMIT ?
+    `,
+  )
+    .bind(name, afterId, afterId, limit + 1)
     .all<GlyphSpecimen>();
   const rows = res.results ?? [];
   const hasMore = rows.length > limit;
@@ -462,6 +527,7 @@ export type PhotoSummary = {
   contributor_handle: string | null;
   category_slug: string | null;
   category_name: string | null;
+  category_name_en: string | null;
 };
 
 export async function listPhotosByFilter(
@@ -512,7 +578,20 @@ export async function listPhotosByFilter(
                )
              ),
              c.name_zh
-           ) AS category_name
+           ) AS category_name,
+           COALESCE(
+             (
+               SELECT GROUP_CONCAT(name_en, ' · ')
+               FROM (
+                 SELECT c2.name_en
+                 FROM photo_categories pc2
+                 JOIN categories c2 ON c2.id = pc2.category_id
+                 WHERE pc2.photo_id = p.id
+                 ORDER BY c2.sort_order
+               )
+             ),
+             c.name_en
+           ) AS category_name_en
     FROM photos p
     LEFT JOIN users u ON u.id = p.contributor_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -539,12 +618,13 @@ export type MapPhotoRow = {
   lng: number;
   r2_thumb_key: string;
   city: string | null;
+  city_key: string | null;
 };
 
 export async function listMapPhotos(): Promise<MapPhotoRow[]> {
   const res = await env.DB.prepare(
     `
-    SELECT id, lat, lng, r2_thumb_key, city
+    SELECT id, lat, lng, r2_thumb_key, city, city_key
     FROM photos
     WHERE status = 'published' AND lat IS NOT NULL AND lng IS NOT NULL
     ORDER BY published_at DESC, id DESC

@@ -38,8 +38,8 @@ summary:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  flex-wrap: nowrap;
+  gap: 0.75rem 1.25rem;
   padding: var(--gutter);
 }
 
@@ -72,7 +72,9 @@ summary:hover {
 
 .site-header nav {
   display: flex;
+  align-items: center;
   gap: clamp(1rem, 3vw, 3.5rem);
+  margin-left: auto;
   font-size: clamp(0.875rem, 1.35vw, 1.25rem);
   letter-spacing: -0.03em;
 }
@@ -82,6 +84,15 @@ nav a {
   align-items: center;
   min-height: 44px;
   gap: 0.5em;
+  white-space: nowrap;
+}
+
+.nav-util {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.85rem, 2vw, 1.75rem);
+  padding-left: clamp(0.85rem, 2vw, 1.75rem);
+  border-left: 1px solid var(--line);
 }
 
 .nav-account {
@@ -93,7 +104,12 @@ nav a {
 }
 
 .nav-account button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
+  font: inherit;
   cursor: pointer;
 }
 
@@ -101,8 +117,120 @@ nav a {
   color: var(--vermilion);
 }
 
-body:has(.home-gallery, .character-page, .photo-page) nav a[href="/"]::before,
-body:has(.collect) nav a[href="/collect"]::before {
+.lang-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  color: var(--muted);
+}
+
+.lang-switch a[aria-current="true"] {
+  color: var(--ink);
+}
+
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.nav-toggle span,
+.nav-toggle span::before,
+.nav-toggle span::after {
+  display: block;
+  width: 1.15rem;
+  height: 1.5px;
+  background: currentColor;
+}
+
+.nav-toggle span {
+  position: relative;
+}
+
+.nav-toggle span::before,
+.nav-toggle span::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.nav-toggle span::before { top: -6px; }
+.nav-toggle span::after { top: 6px; }
+
+.nav-toggle[aria-expanded="true"] span {
+  background: transparent;
+}
+
+.nav-toggle[aria-expanded="true"] span::before {
+  top: 0;
+  transform: rotate(45deg);
+}
+
+.nav-toggle[aria-expanded="true"] span::after {
+  top: 0;
+  transform: rotate(-45deg);
+}
+
+.nav-toggle:hover {
+  color: var(--vermilion);
+}
+
+@media (max-width: 640px) {
+  .site-header {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .site-header nav {
+    display: contents;
+  }
+
+  .nav-gallery,
+  .nav-collect,
+  .nav-util {
+    display: none;
+  }
+
+  .nav-map {
+    margin-left: auto;
+    order: 2;
+  }
+
+  .nav-toggle {
+    display: inline-flex;
+    order: 3;
+  }
+
+  .brand { order: 1; }
+
+  .site-header nav.is-open .nav-gallery,
+  .site-header nav.is-open .nav-collect,
+  .site-header nav.is-open .nav-util {
+    display: flex;
+    flex: 1 0 100%;
+    order: 4;
+  }
+
+  .site-header nav.is-open .nav-util {
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    padding: 0.35rem 0 0.5rem;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+body:has(.home-gallery, .character-page, .photo-page) nav a.nav-gallery::before,
+body:has(.world-map-page) nav a.nav-map::before,
+body:has(.collect) nav a.nav-collect::before {
   content: "";
   width: 0.5em;
   height: 0.5em;
@@ -200,10 +328,19 @@ main {
 .character-title p + p { margin: 0.25rem 0 0; }
 
 .specimen-list {
-  display: grid;
-  align-items: start;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: max(2rem, var(--gutter)) var(--gap);
+  columns: 12rem;
+  column-gap: var(--gap);
+}
+
+.specimen-card {
+  display: block;
+  width: 100%;
+  break-inside: avoid;
+  margin-bottom: var(--gap);
+}
+
+.specimen-list > .wall-pagination {
+  column-span: all;
 }
 
 .specimen-card img {
@@ -329,7 +466,6 @@ main {
   border-top: 0;
   padding-top: 0;
 }
-.photo-glyphs .meta { margin: 0.75rem 0 0; }
 
 .photo-meta-list {
   margin: 1.75rem 0 0;
@@ -401,7 +537,7 @@ main {
   font: 700 1.4rem "Noto Serif TC", serif;
 }
 
-.glyph-grid-item > a {
+.glyph-grid-item > a:first-child {
   display: block;
 }
 
@@ -531,7 +667,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.2rem 0.75rem;
   padding: 0.4rem 0 0;
   font-size: 0.85rem;
   color: var(--muted);
@@ -641,10 +777,24 @@ main {
 }
 
 .glyph-font-tag {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
   margin-top: 0.15rem;
   font: 0.78rem/1.4 sans-serif;
   color: var(--muted);
+}
+
+.glyph-font-tag svg {
+  width: 0.95em;
+  height: 0.95em;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .glyph-font-tag:hover {

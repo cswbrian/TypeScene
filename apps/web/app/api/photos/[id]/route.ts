@@ -13,12 +13,14 @@ type EditPhoto = {
   city_key: string | null;
   country: string | null;
   date_photographed: string | null;
+  calligrapher: string | null;
   lat: number | null;
   lng: number | null;
   metadata_json: string | null;
   r2_original_key: string;
   category_slug: string | null;
   licence_slug: string;
+  status: string;
 };
 
 type EditOccurrence = {
@@ -44,8 +46,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const { DB } = getAppEnv();
   const photo = await DB.prepare(
     `
-    SELECT p.id, p.city, p.city_key, p.country, p.date_photographed, p.lat, p.lng,
-           p.metadata_json, p.r2_original_key,
+    SELECT p.id, p.city, p.city_key, p.country, p.date_photographed, p.calligrapher, p.lat, p.lng,
+           p.metadata_json, p.r2_original_key, p.status,
            c.slug AS category_slug, l.slug AS licence_slug
     FROM photos p
     LEFT JOIN categories c ON c.id = p.category_id
@@ -93,9 +95,11 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       city_key: photo.city_key,
       country: photo.country,
       date_photographed: photo.date_photographed,
+      calligrapher: photo.calligrapher,
       category_slug: categorySlugs[0] ?? null,
       category_slugs: categorySlugs,
       licence_slug: photo.licence_slug,
+      status: photo.status,
       lat: photo.lat,
       lng: photo.lng,
       camera: parseCameraMetadataJson(photo.metadata_json),

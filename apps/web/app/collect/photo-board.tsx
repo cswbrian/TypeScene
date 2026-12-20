@@ -14,6 +14,7 @@ import {
   type Box,
   type Rect,
 } from "./boxes";
+import { t, type Locale } from "@/lib/i18n";
 
 type Point = { x: number; y: number };
 type View = Point & { zoom: number };
@@ -37,6 +38,7 @@ export default function PhotoBoard({
   onCropChange,
   onCropDone,
   onCropReset,
+  locale = "zh-Hant",
 }: {
   children: ReactNode;
   ratio: number;
@@ -52,6 +54,7 @@ export default function PhotoBoard({
   onCropChange: (rect: Rect) => void;
   onCropDone: () => void;
   onCropReset: () => void;
+  locale?: Locale;
 }) {
   const [view, setView] = useState(fit);
   const [tool, setTool] = useState<"select" | "pan">("select");
@@ -65,7 +68,7 @@ export default function PhotoBoard({
   const beforeEdit = useRef(fit);
   const wasEditing = useRef(false);
   const visible = boxes.filter(b => b.selected || visibleAt(b, view.zoom));
-  const visibilityLabel = hidden ? "顯示字框" : "隱藏字框";
+  const visibilityLabel = hidden ? t(locale, "board.showBoxes") : t(locale, "board.hideBoxes");
 
   function place(zoom: number, x: number, y: number) {
     const { width, height } = viewport.current!.getBoundingClientRect();
@@ -163,13 +166,13 @@ export default function PhotoBoard({
 
   return <div className="workbench">
     <div className="tools">
-      {edit ? <strong>調整字框</strong> : cropping ? <>
-        <strong>裁切相片</strong>
-        {isCropped(photoCrop) && <button type="button" onClick={onCropReset}>重設</button>}
-        <button type="button" className="crop-done" onClick={onCropDone}>完成</button>
+      {edit ? <strong>{t(locale, "board.adjustBox")}</strong> : cropping ? <>
+        <strong>{t(locale, "board.cropPhoto")}</strong>
+        {isCropped(photoCrop) && <button type="button" onClick={onCropReset}>{t(locale, "board.reset")}</button>}
+        <button type="button" className="crop-done" onClick={onCropDone}>{t(locale, "board.done")}</button>
       </> : <>
         <button type="button" onClick={() => { setHidden(false); onCropStart(); }}>
-          {isCropped(photoCrop) ? "調整裁切" : "裁切相片"}
+          {isCropped(photoCrop) ? t(locale, "board.adjustCrop") : t(locale, "board.cropPhoto")}
         </button>
         {(visible.length > 0 || hidden) && (
           <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={() => setHidden(!hidden)}>
@@ -182,7 +185,7 @@ export default function PhotoBoard({
           </button>
         )}
         {view.zoom > 1 && !hidden &&
-          <button aria-label="平移" title={tool === "pan" ? "停止平移，返回框選" : "平移"}
+          <button aria-label={t(locale, "board.pan")} title={tool === "pan" ? t(locale, "board.stopPan") : t(locale, "board.pan")}
             aria-pressed={tool === "pan"} onClick={() => setTool(tool === "pan" ? "select" : "pan")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 13V5a1.75 1.75 0 0 1 3.5 0v5M10.5 5V3.5a1.75 1.75 0 0 1 3.5 0V10
@@ -192,9 +195,9 @@ export default function PhotoBoard({
           </button>}
       </>}
       <div className="magnify">
-        <button aria-label="縮小" title="縮小" disabled={view.zoom <= 1} onClick={() => zoomTo(view.zoom / 2)}>−</button>
-        {view.zoom > 1 && <button title="符合畫面" aria-label="符合畫面" onClick={() => zoomTo(1)}>{Math.round(view.zoom * 100)}%</button>}
-        <button aria-label="放大" title="放大" disabled={view.zoom >= 16} onClick={() => zoomTo(view.zoom * 2)}>＋</button>
+        <button aria-label={t(locale, "board.zoomOut")} title={t(locale, "board.zoomOut")} disabled={view.zoom <= 1} onClick={() => zoomTo(view.zoom / 2)}>−</button>
+        {view.zoom > 1 && <button title={t(locale, "board.zoomFit")} aria-label={t(locale, "board.zoomFit")} onClick={() => zoomTo(1)}>{Math.round(view.zoom * 100)}%</button>}
+        <button aria-label={t(locale, "board.zoomIn")} title={t(locale, "board.zoomIn")} disabled={view.zoom >= 16} onClick={() => zoomTo(view.zoom * 2)}>＋</button>
       </div>
     </div>
     <div className="viewport" ref={viewport} data-tool={tool} onPointerDown={pointer} onPointerMove={pointer}
@@ -214,7 +217,7 @@ export default function PhotoBoard({
           </div>
         )}
         {(edit ? [edit] : hidden ? [] : visible).map(b => (
-          <button key={b.id} type="button" data-box={b.id} aria-label={`${b.text || "未辨識"} · ${b.id}`}
+          <button key={b.id} type="button" data-box={b.id} aria-label={`${b.text || t(locale, "collect.unknownChar")} · ${b.id}`}
             aria-pressed={b.selected} className={`outline-box ${edit ? "editing" : ""}`}
             style={position(edit || cropping ? b : remapRectToCrop(b, photoCrop))} onClick={() => {
               if (!edit && !cropping && !dragged.current) onSelect([b.id], true);
@@ -237,9 +240,9 @@ export default function PhotoBoard({
       </div>
     </div>
     {(edit || cropping || tool !== "select") && <div className="photo-hint">
-      {edit ? "拖動方框、邊或四角微調範圍。方向鍵移動，Shift 加方向鍵調整大小。"
-        : cropping ? "拖動邊或四角調整相片裁切範圍，必須包含所有已選文字。"
-        : "拖動相片，點一下選字。"}
+      {edit ? t(locale, "board.hintEdit")
+        : cropping ? t(locale, "board.hintCrop")
+        : t(locale, "board.hintPan")}
     </div>}
   </div>;
 }

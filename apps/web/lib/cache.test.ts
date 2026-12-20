@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cacheHitResponse, hasSessionCookie, isCacheablePublicMethod, isCacheablePublicPath, publicCacheRequest } from "./cache.ts";
+import { cacheHitResponse, hasSessionCookie, isCacheablePublicMethod, isCacheablePublicPath, localizedCachePaths, publicCacheRequest } from "./cache.ts";
 
 test("isCacheablePublicPath matches public gallery and browse routes only", () => {
   assert.equal(isCacheablePublicPath("/"), true);
@@ -10,12 +10,21 @@ test("isCacheablePublicPath matches public gallery and browse routes only", () =
   assert.equal(isCacheablePublicPath("/cities/hk"), true);
   assert.equal(isCacheablePublicPath("/categories/neon"), true);
   assert.equal(isCacheablePublicPath("/contributors/brian"), true);
+  assert.equal(isCacheablePublicPath("/calligraphers/%E7%8E%8B%E7%BE%B2%E4%B9%8B"), true);
   assert.equal(isCacheablePublicPath("/api/wall"), true);
   assert.equal(isCacheablePublicPath("/map"), true);
   assert.equal(isCacheablePublicPath("/api/map"), true);
+  assert.equal(isCacheablePublicPath("/en"), true);
+  assert.equal(isCacheablePublicPath("/en/cities"), true);
+  assert.equal(isCacheablePublicPath("/en/photos/7240af7a4ae89d2d"), true);
   assert.equal(isCacheablePublicPath("/collect"), false);
+  assert.equal(isCacheablePublicPath("/en/collect"), false);
   assert.equal(isCacheablePublicPath("/api/auth/me"), false);
   assert.equal(isCacheablePublicPath("/api/collect"), false);
+});
+
+test("localizedCachePaths purges both Chinese and English public URLs", () => {
+  assert.deepEqual(localizedCachePaths(["/", "/photos/abc"]), ["/", "/en", "/photos/abc", "/en/photos/abc"]);
 });
 
 test("publicCacheRequest keys HTML by worker version so deploys miss stale asset hashes", () => {

@@ -1,15 +1,22 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { listCategoryStats } from "@/lib/db";
-import { canonicalUrl } from "@/lib/seo";
+import { localeHref, localizedName, parseLocale, t } from "@/lib/i18n";
+import { seoAlternates } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "類別｜字景 TypeScene",
-  description: "依招牌店面、建築門額、霓虹燈、鑼機字等場景與工藝瀏覽中文字體相片檔案。",
-  alternates: { canonical: canonicalUrl("/categories") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  return {
+    title: t(locale, "categories.title"),
+    description: t(locale, "categories.description"),
+    alternates: seoAlternates("/categories", locale),
+  };
+}
 
 export default async function CategoriesIndexPage() {
+  const locale = parseLocale((await headers()).get("x-typescene-lang"));
+  const href = (path: string) => localeHref(path, locale);
   const categories = await listCategoryStats();
   const contextCats = categories.filter((c) => c.group_kind !== "craft");
   const craftCats = categories.filter((c) => c.group_kind === "craft");
@@ -17,18 +24,18 @@ export default async function CategoriesIndexPage() {
   return (
     <main className="browse-page">
       <header className="browse-header">
-        <Link className="back" href="/" prefetch={false}>← 圖庫</Link>
-        <h1>類別</h1>
-        <p className="meta">{`${categories.length} 個場景與工藝標籤`}</p>
+        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+        <h1>{t(locale, "categories.heading")}</h1>
+        <p className="meta">{t(locale, "categories.count", { count: categories.length })}</p>
       </header>
 
-      <h2 className="browse-section-title">場景／載體</h2>
+      <h2 className="browse-section-title">{t(locale, "categories.context")}</h2>
       <ul className="browse-index-list">
         {contextCats.map((c) => (
           <li key={c.id}>
-            <Link href={`/categories/${encodeURIComponent(c.slug)}`} prefetch={false}>
-              <span>{c.name_zh}</span>
-              <span className="meta">{`${c.photo_count} 張相片`}</span>
+            <Link href={href(`/categories/${encodeURIComponent(c.slug)}`)} prefetch={false}>
+              <span>{localizedName(c, locale)}</span>
+              <span className="meta">{t(locale, "browse.photoCount", { count: c.photo_count })}</span>
             </Link>
           </li>
         ))}
@@ -36,13 +43,13 @@ export default async function CategoriesIndexPage() {
 
       {craftCats.length > 0 && (
         <>
-          <h2 className="browse-section-title">工藝／材質</h2>
+          <h2 className="browse-section-title">{t(locale, "categories.craft")}</h2>
           <ul className="browse-index-list">
             {craftCats.map((c) => (
               <li key={c.id}>
-                <Link href={`/categories/${encodeURIComponent(c.slug)}`} prefetch={false}>
-                  <span>{c.name_zh}</span>
-                  <span className="meta">{`${c.photo_count} 張相片`}</span>
+                <Link href={href(`/categories/${encodeURIComponent(c.slug)}`)} prefetch={false}>
+                  <span>{localizedName(c, locale)}</span>
+                  <span className="meta">{t(locale, "browse.photoCount", { count: c.photo_count })}</span>
                 </Link>
               </li>
             ))}

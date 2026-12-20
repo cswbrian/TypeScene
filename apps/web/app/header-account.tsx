@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { fetchClientUser, resetClientUserCache, type ClientUser } from "@/lib/client-auth";
+import { stripLocalePrefix, t, type Locale } from "@/lib/i18n";
 
-export default function HeaderAccount() {
+export default function HeaderAccount({ locale }: { locale: Locale }) {
   const [user, setUser] = useState<ClientUser | undefined>(undefined);
 
   useEffect(() => {
@@ -14,7 +15,7 @@ export default function HeaderAccount() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     resetClientUserCache();
     setUser(null);
-    if (window.location.pathname === "/collect") {
+    if (stripLocalePrefix(window.location.pathname) === "/collect") {
       window.location.reload();
     }
   }
@@ -24,7 +25,7 @@ export default function HeaderAccount() {
   if (!user) {
     return (
       <a href="/api/auth/google" className="nav-account">
-        登入
+        {t(locale, "nav.signIn")}
       </a>
     );
   }
@@ -33,7 +34,7 @@ export default function HeaderAccount() {
     <span className="nav-account">
       <span>{user.display_name}</span>
       <button type="button" onClick={logout}>
-        登出
+        {t(locale, "nav.signOut")}
       </button>
     </span>
   );

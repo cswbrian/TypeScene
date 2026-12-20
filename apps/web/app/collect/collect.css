@@ -216,7 +216,7 @@
   background: var(--vermilion); color: var(--paper); font-weight: 650;
 }
 .collect .primary-link:hover { color: var(--paper); background: var(--ink); }
-.collect .submit-bar { padding-block: 1rem; background: var(--paper); }
+.collect .submit-bar { display: grid; gap: .6rem; padding-block: 1rem; background: var(--paper); }
 .collect .submit-bar button { width: 100%; }
 .save-lock {
   position: fixed;

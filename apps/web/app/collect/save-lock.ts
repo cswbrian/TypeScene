@@ -9,7 +9,8 @@ export function leaveToPhoto(
     location: { assign(url: string): void };
   },
   photoId: string,
+  href = `/photos/${photoId}`,
 ) {
   win.removeEventListener("beforeunload", warnIfSaving);
-  win.location.assign(`/photos/${photoId}`);
+  win.location.assign(href);
 }

@@ -51,7 +51,6 @@ export async function POST(request: Request) {
       jpeg,
       apiKey,
       model: env.OPENROUTER_MODEL,
-      fallbackModel: env.OPENROUTER_FALLBACK_MODEL,
     });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

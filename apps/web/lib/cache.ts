@@ -1,8 +1,21 @@
-const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/contributors/", "/map", "/api/wall", "/api/map"];
+import { stripLocalePrefix } from "./i18n.ts";
+
+const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/calligraphers", "/contributors/", "/map", "/api/wall", "/api/map"];
 
 export function isCacheablePublicPath(pathname: string): boolean {
-  if (pathname === "/") return true;
-  return PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+  const path = stripLocalePrefix(pathname);
+  if (path === "/") return true;
+  return PUBLIC_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix));
+}
+
+export function localizedCachePaths(paths: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of paths) {
+    const path = raw.startsWith("/") ? raw : `/${raw}`;
+    out.push(path);
+    if (path !== "/en" && !path.startsWith("/en/")) out.push(path === "/" ? "/en" : `/en${path}`);
+  }
+  return out;
 }
 
 export function isCacheablePublicMethod(method: string): boolean {
@@ -40,8 +53,8 @@ export async function purgePublicPaths(
   if (!cache) return;
   const base = origin.replace(/\/+$/, "");
   await Promise.all(
-    paths.map((p) =>
-      cache.delete(publicCacheRequest(`${base}${p.startsWith("/") ? p : `/${p}`}`, versionId)).catch(() => false),
+    localizedCachePaths(paths).map((p) =>
+      cache.delete(publicCacheRequest(`${base}${p}`, versionId)).catch(() => false),
     ),
   );
 }

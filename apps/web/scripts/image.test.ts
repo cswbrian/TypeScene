@@ -4,12 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import sharp from "./sharp.ts";
-import { absoluteMediaUrl, resolveCookie, resolveOrigin } from "./http.ts";
+import { absoluteMediaUrl, requireBatchCookie, resolveBatchOrigin, resolveCookie, resolveOrigin } from "./http.ts";
 import { exportCrop, exportOriginal, exportThumb, readPhoto, visionJpeg } from "./image.ts";
 
 test("resolveOrigin and cookie flags", () => {
   assert.equal(resolveOrigin([]), "http://localhost:5173");
   assert.equal(resolveOrigin(["--origin", "https://typescene.monsoonclub.co"]), "https://typescene.monsoonclub.co");
+  assert.equal(resolveBatchOrigin([]), "https://typescene.monsoonclub.co");
+  assert.equal(resolveBatchOrigin(["--origin", "http://localhost:5173"]), "http://localhost:5173");
+  requireBatchCookie("http://localhost:5173", undefined);
+  assert.throws(() => requireBatchCookie("https://typescene.monsoonclub.co", undefined), /TYPESCENE_SESSION/);
+  requireBatchCookie("https://typescene.monsoonclub.co", "__Host-session=tok");
   const prev = process.env.TYPESCENE_SESSION;
   process.env.TYPESCENE_SESSION = "from-env";
   assert.equal(resolveCookie([]), "from-env");
