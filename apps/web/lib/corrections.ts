@@ -157,8 +157,32 @@ export async function rejectCorrection(DB: DB, id: number, actor: Actor, reason?
   return { status: 200 as const };
 }
 
-export async function listDashboard(DB: DB, actor: Actor) {
+const DASH_PAGE = 50;
+const PHOTO_PAGE = 36;
+const AUDIT_PAGE = 100;
+
+function parseCursor(cursor?: string | null) {
+  if (!cursor) return { date: null as string | null, id: null as string | null };
+  const sep = cursor.indexOf("|");
+  if (sep <= 0) return { date: null as string | null, id: null as string | null };
+  return { date: cursor.slice(0, sep), id: cursor.slice(sep + 1) };
+}
+
+function pageOf<T extends { id: string | number }>(rows: T[], limit: number, date: (row: T) => string | null) {
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  const last = items[items.length - 1];
+  const stamp = last ? date(last) : null;
+  return { items, next: hasMore && last && stamp ? `${stamp}|${last.id}` : null };
+}
+
+export async function listDashboard(
+  DB: DB,
+  actor: Actor,
+  cursors: { reviews?: string | null; suggestions?: string | null; photos?: string | null; activity?: string | null } = {},
+) {
   const admin = isAdminRole(actor.role);
+  const reviewCursor = parseCursor(cursors.reviews);
   const reviews = await DB.prepare(
     admin
       ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
@@ -166,7 +190,9 @@ export async function listDashboard(DB: DB, actor: Actor) {
                    SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
                  )) AS labels
          FROM corrections c JOIN users u ON u.id = c.proposer_id
-         WHERE c.status = 'pending' ORDER BY c.created_at DESC, c.id DESC LIMIT 50`
+         WHERE c.status = 'pending'
+           AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+         ORDER BY c.created_at DESC, c.id DESC LIMIT ?`
       : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
                 (SELECT group_concat(label, '') FROM (
                    SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
@@ -175,18 +201,26 @@ export async function listDashboard(DB: DB, actor: Actor) {
          JOIN photos p ON p.id = c.photo_id
          JOIN users u ON u.id = c.proposer_id
          WHERE c.status = 'pending' AND p.contributor_id = ?
-         ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
-  ).bind(...(admin ? [] : [actor.id])).all();
+           AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+         ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
+  ).bind(...(admin
+    ? [reviewCursor.date, reviewCursor.date, reviewCursor.date, reviewCursor.id, DASH_PAGE + 1]
+    : [actor.id, reviewCursor.date, reviewCursor.date, reviewCursor.date, reviewCursor.id, DASH_PAGE + 1])).all<{ id: number; created_at: string }>();
 
+  const suggestionCursor = parseCursor(cursors.suggestions);
   const suggestions = await DB.prepare(
     `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status,
             (SELECT group_concat(label, '') FROM (
                SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
              )) AS labels
      FROM corrections c JOIN photos p ON p.id = c.photo_id
-     WHERE c.proposer_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
-  ).bind(actor.id).all();
+     WHERE c.proposer_id = ?
+       AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+     ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
+  ).bind(actor.id, suggestionCursor.date, suggestionCursor.date, suggestionCursor.date, suggestionCursor.id, DASH_PAGE + 1)
+    .all<{ id: number; created_at: string }>();
 
+  const photoCursor = parseCursor(cursors.photos);
   const photos = await DB.prepare(
     `SELECT p.id, p.city, p.status, p.published_at, p.created_at, p.calligrapher,
             (SELECT COUNT(*) FROM glyph_occurrences o WHERE o.photo_id = p.id) AS glyph_count,
@@ -205,37 +239,54 @@ export async function listDashboard(DB: DB, actor: Actor) {
              )) AS font_types_en
      FROM photos p
      WHERE p.contributor_id = ? AND p.status = 'published'
-     ORDER BY p.published_at DESC, p.id DESC LIMIT 36`,
-  ).bind(actor.id).all();
+       AND (? IS NULL OR p.published_at < ? OR (p.published_at = ? AND p.id < ?))
+     ORDER BY p.published_at DESC, p.id DESC LIMIT ?`,
+  ).bind(actor.id, photoCursor.date, photoCursor.date, photoCursor.date, photoCursor.id, PHOTO_PAGE + 1)
+    .all<{ id: string; published_at: string | null }>();
 
+  const activityCursor = parseCursor(cursors.activity);
   const activity = await DB.prepare(
     `SELECT a.id, a.actor_id, a.action, a.photo_id, a.occurrence_id, a.correction_id,
             a.before_json, a.after_json, a.created_at, p.status AS photo_status, u.display_name AS actor_name
      FROM audit_events a
      LEFT JOIN photos p ON p.id = a.photo_id
      LEFT JOIN users u ON u.id = a.actor_id
-     WHERE a.actor_id = ? OR p.contributor_id = ?
-     ORDER BY a.created_at DESC, a.id DESC LIMIT 50`,
-  ).bind(actor.id, actor.id).all();
+     WHERE (a.actor_id = ? OR p.contributor_id = ?)
+       AND (? IS NULL OR a.created_at < ? OR (a.created_at = ? AND a.id < ?))
+     ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
+  ).bind(actor.id, actor.id, activityCursor.date, activityCursor.date, activityCursor.date, activityCursor.id, DASH_PAGE + 1)
+    .all<{ id: number; action: string; photo_id: string; created_at: string }>();
 
+  const reviewPage = pageOf(reviews.results ?? [], DASH_PAGE, row => row.created_at);
+  const suggestionPage = pageOf(suggestions.results ?? [], DASH_PAGE, row => row.created_at);
+  const photoPage = pageOf(photos.results ?? [], PHOTO_PAGE, row => row.published_at);
+  const activityPage = pageOf(activity.results ?? [], DASH_PAGE, row => row.created_at);
   return {
-    reviews: reviews.results ?? [],
-    suggestions: suggestions.results ?? [],
-    photos: photos.results ?? [],
-    activity: (activity.results ?? []) as { action: string; photo_id: string }[],
+    reviews: reviewPage.items,
+    suggestions: suggestionPage.items,
+    photos: photoPage.items,
+    activity: activityPage.items,
+    next: {
+      reviews: reviewPage.next,
+      suggestions: suggestionPage.next,
+      photos: photoPage.next,
+      activity: activityPage.next,
+    },
   };
 }
 
-export async function listAudit(DB: DB) {
+export async function listAudit(DB: DB, cursor?: string | null) {
+  const parsed = parseCursor(cursor);
   const rows = await DB.prepare(
     `SELECT a.id, a.actor_id, a.action, a.photo_id, a.occurrence_id, a.correction_id,
             a.before_json, a.after_json, a.created_at, p.status AS photo_status, u.display_name AS actor_name
      FROM audit_events a
      LEFT JOIN photos p ON p.id = a.photo_id
      LEFT JOIN users u ON u.id = a.actor_id
-     ORDER BY a.created_at DESC, a.id DESC LIMIT 100`,
-  ).all();
-  return rows.results ?? [];
+     WHERE (? IS NULL OR a.created_at < ? OR (a.created_at = ? AND a.id < ?))
+     ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
+  ).bind(parsed.date, parsed.date, parsed.date, parsed.id, AUDIT_PAGE + 1).all<{ id: number; created_at: string }>();
+  return pageOf(rows.results ?? [], AUDIT_PAGE, row => row.created_at);
 }
 
 export async function pendingReviewCount(DB: DB, actor: Actor) {

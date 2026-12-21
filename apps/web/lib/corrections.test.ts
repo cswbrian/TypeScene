@@ -9,6 +9,7 @@ import {
   canReviewCorrection,
   canSuggestPhoto,
   createCorrection,
+  listAudit,
   listDashboard,
   rejectCorrection,
 } from "./corrections.ts";
@@ -151,3 +152,40 @@ test("pending suggestion cap and reject leave the live photo unchanged", async t
   assert.equal(rejected.status, 200);
   assert.equal(((await DB.prepare("SELECT city FROM photos WHERE id=?").bind("0000000000000000").first()) as { city: string } | null)?.city, "City0");
 });
+
+test("dashboard photo list pages past the first 36 rows", async t => {
+  const { DB, IMAGES } = await withArchive(t);
+  const created = await publish(photoForm("茶"), { DB, IMAGES }, "alice");
+  const { id } = await created.json() as { id: string };
+  const licence = await DB.prepare("SELECT licence_id FROM photos WHERE id=?").bind(id).first() as { licence_id: number } | null;
+  for (let i = 0; i < 36; i++) {
+    await DB.prepare(`
+      INSERT INTO photos (id, contributor_id, licence_id, city, r2_original_key, r2_thumb_key, status, published_at, created_at, updated_at)
+      VALUES (?, 'alice', ?, '香港', 'k', 'k', 'published', ?, ?, ?)
+    `).bind(`p${i.toString().padStart(15, "0")}`, licence!.licence_id, `2026-01-01 00:00:${i.toString().padStart(2, "0")}`, `2026-01-01 00:00:${i.toString().padStart(2, "0")}`, `2026-01-01 00:00:${i.toString().padStart(2, "0")}`).run();
+  }
+
+  const first = await listDashboard(DB, { id: "alice", role: "contributor" });
+  assert.equal(first.photos.length, 36);
+  assert.equal(typeof first.next.photos, "string");
+  const second = await listDashboard(DB, { id: "alice", role: "contributor" }, { photos: first.next.photos });
+  assert.equal(second.photos.length, 1);
+  assert.equal(second.next.photos, null);
+  assert.equal(new Set([...first.photos, ...second.photos].map(row => (row as { id: string }).id)).size, 37);
+});
+
+test("admin audit list pages past the first 100 rows", async t => {
+  const { DB } = await withArchive(t);
+  for (let i = 0; i < 101; i++) {
+    await DB.prepare(
+      "INSERT INTO audit_events (actor_id, action, photo_id, created_at) VALUES ('alice', 'photo_publish', ?, ?)",
+    ).bind(`a${i.toString().padStart(15, "0")}`, `2026-01-01 00:00:${(i % 60).toString().padStart(2, "0")}`).run();
+  }
+  const first = await listAudit(DB);
+  assert.equal(first.items.length, 100);
+  assert.equal(typeof first.next, "string");
+  const second = await listAudit(DB, first.next);
+  assert.equal(second.items.length, 1);
+  assert.equal(second.next, null);
+});
+

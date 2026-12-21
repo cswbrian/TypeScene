@@ -19,6 +19,7 @@ export default function AdminView({ locale }: { locale: Locale }) {
   const [ready, setReady] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [next, setNext] = useState<string | null>(null);
 
   useEffect(() => {
     fetchClientUser().then(async (user) => {
@@ -27,9 +28,14 @@ export default function AdminView({ locale }: { locale: Locale }) {
         setReady(true);
         return;
       }
-      const response = await fetch("/api/admin/audit");
+      const after = new URLSearchParams(window.location.search).get("after");
+      const response = await fetch(after ? `/api/admin/audit?after=${encodeURIComponent(after)}` : "/api/admin/audit");
       if (!response.ok) setForbidden(true);
-      else setEvents(((await response.json()) as { events: EventRow[] }).events);
+      else {
+        const body = await response.json() as { events: EventRow[]; next: string | null };
+        setEvents(body.events);
+        setNext(body.next);
+      }
       setReady(true);
     });
   }, []);
@@ -78,6 +84,11 @@ export default function AdminView({ locale }: { locale: Locale }) {
           </table>
         </div>
       ) : <p className="meta">{t(locale, "me.empty")}</p>}
+      {next && (
+        <div className="wall-pagination">
+          <a href={localeHref(`/admin?after=${encodeURIComponent(next)}`, locale)} className="wall-more">{t(locale, "browse.nextPage")}</a>
+        </div>
+      )}
     </main>
   );
 }

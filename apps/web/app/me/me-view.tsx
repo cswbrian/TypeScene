@@ -19,6 +19,7 @@ type Dash = {
     font_types_en: string | null;
   }[];
   activity: { id: number; action: string; photo_id: string | null; photo_status: string | null; created_at: string; actor_name: string | null; before_json: string | null; after_json: string | null }[];
+  next: { reviews: string | null; suggestions: string | null; photos: string | null; activity: string | null };
 };
 
 export default function MeView({ locale }: { locale: Locale }) {
@@ -33,7 +34,7 @@ export default function MeView({ locale }: { locale: Locale }) {
         setReady(true);
         return;
       }
-      const response = await fetch("/api/me");
+      const response = await fetch(`/api/me${window.location.search}`);
       setDash(response.ok ? await response.json() as Dash : null);
       setReady(true);
     });
@@ -83,6 +84,7 @@ export default function MeView({ locale }: { locale: Locale }) {
             </table>
           </div>
         ) : empty}
+        <NextPage locale={locale} section="reviews" cursor={dash?.next.reviews ?? null} />
       </section>
 
       <section>
@@ -115,6 +117,7 @@ export default function MeView({ locale }: { locale: Locale }) {
             </table>
           </div>
         ) : empty}
+        <NextPage locale={locale} section="suggestions" cursor={dash?.next.suggestions ?? null} />
       </section>
 
       <section>
@@ -149,6 +152,7 @@ export default function MeView({ locale }: { locale: Locale }) {
             </table>
           </div>
         ) : empty}
+        <NextPage locale={locale} section="photos" cursor={dash?.next.photos ?? null} />
       </section>
 
       <section>
@@ -182,8 +186,20 @@ export default function MeView({ locale }: { locale: Locale }) {
             </table>
           </div>
         ) : empty}
+        <NextPage locale={locale} section="activity" cursor={dash?.next.activity ?? null} />
       </section>
     </main>
+  );
+}
+
+function NextPage({ locale, section, cursor }: { locale: Locale; section: string; cursor: string | null }) {
+  if (!cursor) return null;
+  const params = new URLSearchParams(window.location.search);
+  params.set(section, cursor);
+  return (
+    <div className="wall-pagination">
+      <a href={localeHref(`/me?${params}`, locale)} className="wall-more">{t(locale, "browse.nextPage")}</a>
+    </div>
   );
 }
 
