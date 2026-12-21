@@ -1,7 +1,5 @@
-import { listCities } from "@/app/collect/cities";
 import { getCurrentUser, requireActiveUser } from "@/lib/auth";
 import { isAdminRole, isAllowedOrigin } from "@/lib/auth-core";
-import { listCalligrapherNames, listCategories, listFontTypes } from "@/lib/db";
 import { getAppEnv, parsePositiveInt } from "@/lib/env";
 import { publish } from "@/lib/publish";
 import {
@@ -30,23 +28,11 @@ export async function GET(request: Request) {
     );
   }
 
-  const [categories, fontTypes, licences, cities, calligraphers, aiUsed] = await Promise.all([
-    listCategories(),
-    listFontTypes(),
-    env.DB.prepare("SELECT slug, name FROM licences ORDER BY id").all(),
-    listCities(),
-    listCalligrapherNames(),
-    isAdminRole(user.role) ? Promise.resolve(0) : getAiUsageToday(env.DB, user.id),
-  ]);
+  const aiUsed = isAdminRole(user.role) ? 0 : await getAiUsageToday(env.DB, user.id);
 
   return Response.json(
     {
       user: { id: user.id, display_name: user.display_name, role: user.role, status: user.status },
-      categories,
-      font_types: fontTypes,
-      licences: licences.results,
-      cities,
-      calligraphers,
       ai: {
         enabled: env.AI_ENABLED !== "false" && Boolean(env.OPENROUTER_API_KEY?.trim()),
         unlimited: isAdminRole(user.role),

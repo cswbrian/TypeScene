@@ -1,6 +1,12 @@
 import { stripLocalePrefix } from "./i18n.ts";
 
-const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/calligraphers", "/contributors/", "/map", "/api/wall", "/api/map"];
+const PUBLIC_PREFIXES = ["/glyphs/", "/photos/", "/cities", "/categories", "/fonts", "/calligraphers", "/contributors", "/map", "/api/wall", "/api/map", "/api/collect/options", "/sitemap.xml"];
+const TRACKING_QUERY_PARAMS = new Set(["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid"]);
+
+function isTrackingQueryParam(key: string): boolean {
+  const lower = key.toLowerCase();
+  return TRACKING_QUERY_PARAMS.has(lower) || lower.startsWith("utm_");
+}
 
 export function isCacheablePublicPath(pathname: string): boolean {
   const path = stripLocalePrefix(pathname);
@@ -37,9 +43,11 @@ export function hasSessionCookie(cookieHeader: string | null): boolean {
 }
 
 export function publicCacheRequest(url: string, versionId?: string): Request {
-  if (!versionId) return new Request(url, { method: "GET" });
   const keyed = new URL(url);
-  keyed.searchParams.set("__cv", versionId);
+  for (const key of [...keyed.searchParams.keys()]) {
+    if (isTrackingQueryParam(key)) keyed.searchParams.delete(key);
+  }
+  if (versionId) keyed.searchParams.set("__cv", versionId);
   return new Request(keyed.toString(), { method: "GET" });
 }
 

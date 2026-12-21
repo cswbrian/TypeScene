@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { toMapPhotoPoint } from "@/app/api/map/route";
-import { listMapPhotos } from "@/lib/db";
-import { cityLabel, parseLocale, t } from "@/lib/i18n";
+import { toMapCityJump } from "@/app/api/map/route";
+import { listMapCities, listMapClusters } from "@/lib/db";
+import { parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
 import PhotoMap from "./photo-map";
 
@@ -20,18 +20,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MapPage() {
   const locale = parseLocale((await headers()).get("x-typescene-lang"));
-  const photos = (await listMapPhotos()).map((p) => ({
-    ...toMapPhotoPoint(p),
-    city: cityLabel(p.city_key, p.city, locale) || p.city,
-  }));
+  const [clusters, cityRows] = await Promise.all([listMapClusters(8), listMapCities()]);
+  const cities = cityRows
+    .map((row) => toMapCityJump(row, locale))
+    .filter((row): row is NonNullable<typeof row> => row !== null);
 
   return (
     <main className="world-map-page">
       <h1 className="sr-only">{t(locale, "map.heading")}</h1>
-      {photos.length === 0 ? (
+      {clusters.length === 0 ? (
         <p className="empty">{t(locale, "map.empty")}</p>
       ) : (
-        <PhotoMap photos={photos} locale={locale} />
+        <PhotoMap clusters={clusters} cities={cities} locale={locale} />
       )}
     </main>
   );

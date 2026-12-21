@@ -34,8 +34,30 @@ export default function MeView({ locale }: { locale: Locale }) {
         setReady(true);
         return;
       }
-      const response = await fetch(`/api/me${window.location.search}`);
-      setDash(response.ok ? await response.json() as Dash : null);
+      const sections = ["reviews", "suggestions", "photos", "activity"] as const;
+      const search = new URLSearchParams(window.location.search);
+      const responses = await Promise.all(sections.map(async section => {
+        const cursor = search.get(section);
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+        const response = await fetch(`/api/me/${section}${query}`);
+        return response.ok ? await response.json() as Partial<Dash> : null;
+      }));
+      if (responses.every(Boolean)) {
+        setDash({
+          reviews: responses[0]?.reviews ?? [],
+          suggestions: responses[1]?.suggestions ?? [],
+          photos: responses[2]?.photos ?? [],
+          activity: responses[3]?.activity ?? [],
+          next: {
+            reviews: responses[0]?.next?.reviews ?? null,
+            suggestions: responses[1]?.next?.suggestions ?? null,
+            photos: responses[2]?.next?.photos ?? null,
+            activity: responses[3]?.next?.activity ?? null,
+          },
+        });
+      } else {
+        setDash(null);
+      }
       setReady(true);
     });
   }, []);

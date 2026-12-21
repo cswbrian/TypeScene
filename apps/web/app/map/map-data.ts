@@ -6,6 +6,12 @@ export type MapPhotoPoint = {
   city: string | null;
 };
 
+export type MapClusterPoint = {
+  lat: number;
+  lng: number;
+  count: number;
+};
+
 export type MapZoomMode = "heatmap" | "thumbnails";
 
 export const THUMB_MIN_ZOOM = 10;
@@ -70,6 +76,20 @@ export function toPhotoGeoJson(photos: MapPhotoPoint[]) {
         id: p.id,
         city: p.city ?? "",
       },
+    })),
+  };
+}
+
+export function toClusterGeoJson(clusters: MapClusterPoint[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: clusters.map((cluster) => ({
+      type: "Feature" as const,
+      geometry: {
+        type: "Point" as const,
+        coordinates: [cluster.lng, cluster.lat] as [number, number],
+      },
+      properties: { count: cluster.count },
     })),
   };
 }

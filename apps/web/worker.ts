@@ -9,6 +9,8 @@ import {
 import { localeFromPathname, stripLocalePrefix } from "./lib/i18n";
 
 const PUBLIC_HTML_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=86400";
+const SITEMAP_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+const COLLECT_OPTIONS_CACHE_CONTROL = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 
 function withLocaleRequest(request: Request): Request {
   const url = new URL(request.url);
@@ -25,6 +27,11 @@ function withLocaleRequest(request: Request): Request {
   return new Request(request, { headers });
 }
 
+function isSessionIndependentPublicPath(pathname: string): boolean {
+  const path = stripLocalePrefix(pathname);
+  return path === "/api/collect/options" || path === "/sitemap.xml";
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
     const incoming = new URL(request.url);
@@ -36,7 +43,12 @@ export default {
     const isLocalHost = incoming.hostname === "localhost" || incoming.hostname === "127.0.0.1";
     const accept = request.headers.get("accept") ?? "";
     const isRsc = incoming.searchParams.has("_rsc") || accept.includes("text/x-component");
-    if (isLocalHost || isRsc || !isCacheablePublicPath(incoming.pathname) || hasSessionCookie(request.headers.get("cookie"))) {
+    if (
+      isLocalHost ||
+      isRsc ||
+      !isCacheablePublicPath(incoming.pathname) ||
+      (hasSessionCookie(request.headers.get("cookie")) && !isSessionIndependentPublicPath(incoming.pathname))
+    ) {
       return vinextHandler.fetch(localized, env, ctx);
     }
 
@@ -59,7 +71,14 @@ export default {
       (contentType.includes("text/html") || contentType.includes("application/json"))
     ) {
       const headers = new Headers(response.headers);
-      headers.set("Cache-Control", PUBLIC_HTML_CACHE_CONTROL);
+      headers.set(
+        "Cache-Control",
+        stripLocalePrefix(incoming.pathname) === "/sitemap.xml"
+          ? SITEMAP_CACHE_CONTROL
+          : stripLocalePrefix(incoming.pathname) === "/api/collect/options"
+            ? COLLECT_OPTIONS_CACHE_CONTROL
+            : PUBLIC_HTML_CACHE_CONTROL,
+      );
       const cacheable = new Response(response.clone().body, {
         status: response.status,
         statusText: response.statusText,

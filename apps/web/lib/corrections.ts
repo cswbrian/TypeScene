@@ -176,76 +176,91 @@ function pageOf<T extends { id: string | number }>(rows: T[], limit: number, dat
   return { items, next: hasMore && last && stamp ? `${stamp}|${last.id}` : null };
 }
 
-export async function listDashboard(
-  DB: DB,
-  actor: Actor,
-  cursors: { reviews?: string | null; suggestions?: string | null; photos?: string | null; activity?: string | null } = {},
-) {
-  const admin = isAdminRole(actor.role);
-  const reviewCursor = parseCursor(cursors.reviews);
-  const reviews = await DB.prepare(
-    admin
-      ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
-                (SELECT group_concat(label, '') FROM (
-                   SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
-                 )) AS labels
-         FROM corrections c JOIN users u ON u.id = c.proposer_id
-         WHERE c.status = 'pending'
-           AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
-         ORDER BY c.created_at DESC, c.id DESC LIMIT ?`
-      : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
-                (SELECT group_concat(label, '') FROM (
-                   SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
-                 )) AS labels
-         FROM corrections c
-         JOIN photos p ON p.id = c.photo_id
-         JOIN users u ON u.id = c.proposer_id
-         WHERE c.status = 'pending' AND p.contributor_id = ?
-           AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
-         ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
-  ).bind(...(admin
-    ? [reviewCursor.date, reviewCursor.date, reviewCursor.date, reviewCursor.id, DASH_PAGE + 1]
-    : [actor.id, reviewCursor.date, reviewCursor.date, reviewCursor.date, reviewCursor.id, DASH_PAGE + 1])).all<{ id: number; created_at: string }>();
+export type DashboardSection = "reviews" | "suggestions" | "photos" | "activity";
 
-  const suggestionCursor = parseCursor(cursors.suggestions);
-  const suggestions = await DB.prepare(
-    `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status,
-            (SELECT group_concat(label, '') FROM (
-               SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
-             )) AS labels
-     FROM corrections c JOIN photos p ON p.id = c.photo_id
-     WHERE c.proposer_id = ?
-       AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
-     ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
-  ).bind(actor.id, suggestionCursor.date, suggestionCursor.date, suggestionCursor.date, suggestionCursor.id, DASH_PAGE + 1)
-    .all<{ id: number; created_at: string }>();
+type DashboardCursors = Partial<Record<DashboardSection, string | null>>;
+type DashboardRow = {
+  id: string | number;
+  created_at?: string | null;
+  published_at?: string | null;
+  [key: string]: unknown;
+};
+type DashboardPage = { items: DashboardRow[]; next: string | null };
+const DASHBOARD_SECTIONS: DashboardSection[] = ["reviews", "suggestions", "photos", "activity"];
 
-  const photoCursor = parseCursor(cursors.photos);
-  const photos = await DB.prepare(
-    `SELECT p.id, p.city, p.status, p.published_at, p.created_at, p.calligrapher,
-            (SELECT COUNT(*) FROM glyph_occurrences o WHERE o.photo_id = p.id) AS glyph_count,
-            (SELECT group_concat(label, '') FROM (
-               SELECT label FROM glyph_occurrences WHERE photo_id = p.id ORDER BY id
-             )) AS labels,
-            (SELECT group_concat(name_zh, '、') FROM (
-               SELECT DISTINCT ft.name_zh FROM glyph_occurrences o
-               JOIN font_types ft ON ft.slug = o.font_type_slug
-               WHERE o.photo_id = p.id
-             )) AS font_types_zh,
-            (SELECT group_concat(name_en, ', ') FROM (
-               SELECT DISTINCT ft.name_en FROM glyph_occurrences o
-               JOIN font_types ft ON ft.slug = o.font_type_slug
-               WHERE o.photo_id = p.id
-             )) AS font_types_en
-     FROM photos p
-     WHERE p.contributor_id = ? AND p.status = 'published'
-       AND (? IS NULL OR p.published_at < ? OR (p.published_at = ? AND p.id < ?))
-     ORDER BY p.published_at DESC, p.id DESC LIMIT ?`,
-  ).bind(actor.id, photoCursor.date, photoCursor.date, photoCursor.date, photoCursor.id, PHOTO_PAGE + 1)
-    .all<{ id: string; published_at: string | null }>();
+async function listDashboardSection(DB: DB, actor: Actor, section: DashboardSection, cursor?: string | null): Promise<DashboardPage> {
+  const parsed = parseCursor(cursor);
+  if (section === "reviews") {
+    const admin = isAdminRole(actor.role);
+    const rows = await DB.prepare(
+      admin
+        ? `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
+                  (SELECT group_concat(label, '') FROM (
+                     SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+                   )) AS labels
+           FROM corrections c JOIN users u ON u.id = c.proposer_id
+           WHERE c.status = 'pending'
+             AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+           ORDER BY c.created_at DESC, c.id DESC LIMIT ?`
+        : `SELECT c.id, c.photo_id, c.proposer_id, c.note, c.created_at, u.display_name AS proposer_name,
+                  (SELECT group_concat(label, '') FROM (
+                     SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+                   )) AS labels
+           FROM corrections c
+           JOIN photos p ON p.id = c.photo_id
+           JOIN users u ON u.id = c.proposer_id
+           WHERE c.status = 'pending' AND p.contributor_id = ?
+             AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+           ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
+    ).bind(...(admin
+      ? [parsed.date, parsed.date, parsed.date, parsed.id, DASH_PAGE + 1]
+      : [actor.id, parsed.date, parsed.date, parsed.date, parsed.id, DASH_PAGE + 1])).all<DashboardRow>();
+    const page = pageOf(rows.results ?? [], DASH_PAGE, row => String(row.created_at));
+    return { items: page.items, next: page.next };
+  }
 
-  const activityCursor = parseCursor(cursors.activity);
-  const activity = await DB.prepare(
+  if (section === "suggestions") {
+    const rows = await DB.prepare(
+      `SELECT c.id, c.photo_id, c.status, c.review_note, c.created_at, c.reviewed_at, p.status AS photo_status,
+              (SELECT group_concat(label, '') FROM (
+                 SELECT label FROM glyph_occurrences WHERE photo_id = c.photo_id ORDER BY id
+               )) AS labels
+       FROM corrections c JOIN photos p ON p.id = c.photo_id
+       WHERE c.proposer_id = ?
+         AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.id < ?))
+       ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
+    ).bind(actor.id, parsed.date, parsed.date, parsed.date, parsed.id, DASH_PAGE + 1).all<DashboardRow>();
+    const page = pageOf(rows.results ?? [], DASH_PAGE, row => String(row.created_at));
+    return { items: page.items, next: page.next };
+  }
+
+  if (section === "photos") {
+    const rows = await DB.prepare(
+      `SELECT p.id, p.city, p.status, p.published_at, p.created_at, p.calligrapher,
+              (SELECT COUNT(*) FROM glyph_occurrences o WHERE o.photo_id = p.id) AS glyph_count,
+              (SELECT group_concat(label, '') FROM (
+                 SELECT label FROM glyph_occurrences WHERE photo_id = p.id ORDER BY id
+               )) AS labels,
+              (SELECT group_concat(name_zh, '、') FROM (
+                 SELECT DISTINCT ft.name_zh FROM glyph_occurrences o
+                 JOIN font_types ft ON ft.slug = o.font_type_slug
+                 WHERE o.photo_id = p.id
+               )) AS font_types_zh,
+              (SELECT group_concat(name_en, ', ') FROM (
+                 SELECT DISTINCT ft.name_en FROM glyph_occurrences o
+                 JOIN font_types ft ON ft.slug = o.font_type_slug
+                 WHERE o.photo_id = p.id
+               )) AS font_types_en
+       FROM photos p
+       WHERE p.contributor_id = ? AND p.status = 'published'
+         AND (? IS NULL OR p.published_at < ? OR (p.published_at = ? AND p.id < ?))
+       ORDER BY p.published_at DESC, p.id DESC LIMIT ?`,
+    ).bind(actor.id, parsed.date, parsed.date, parsed.date, parsed.id, PHOTO_PAGE + 1).all<DashboardRow>();
+    const page = pageOf(rows.results ?? [], PHOTO_PAGE, row => row.published_at ? String(row.published_at) : null);
+    return { items: page.items, next: page.next };
+  }
+
+  const rows = await DB.prepare(
     `SELECT a.id, a.actor_id, a.action, a.photo_id, a.occurrence_id, a.correction_id,
             a.before_json, a.after_json, a.created_at, p.status AS photo_status, u.display_name AS actor_name
      FROM audit_events a
@@ -254,23 +269,34 @@ export async function listDashboard(
      WHERE (a.actor_id = ? OR p.contributor_id = ?)
        AND (? IS NULL OR a.created_at < ? OR (a.created_at = ? AND a.id < ?))
      ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
-  ).bind(actor.id, actor.id, activityCursor.date, activityCursor.date, activityCursor.date, activityCursor.id, DASH_PAGE + 1)
-    .all<{ id: number; action: string; photo_id: string; created_at: string }>();
+  ).bind(actor.id, actor.id, parsed.date, parsed.date, parsed.date, parsed.id, DASH_PAGE + 1).all<DashboardRow>();
+  const page = pageOf(rows.results ?? [], DASH_PAGE, row => String(row.created_at));
+  return { items: page.items, next: page.next };
+}
 
-  const reviewPage = pageOf(reviews.results ?? [], DASH_PAGE, row => row.created_at);
-  const suggestionPage = pageOf(suggestions.results ?? [], DASH_PAGE, row => row.created_at);
-  const photoPage = pageOf(photos.results ?? [], PHOTO_PAGE, row => row.published_at);
-  const activityPage = pageOf(activity.results ?? [], DASH_PAGE, row => row.created_at);
+export async function listDashboard(
+  DB: DB,
+  actor: Actor,
+  cursors: DashboardCursors = {},
+  sections: readonly DashboardSection[] = DASHBOARD_SECTIONS,
+) {
+  const selected = new Set(sections);
+  const pages = await Promise.all(
+    DASHBOARD_SECTIONS.map(section => selected.has(section)
+      ? listDashboardSection(DB, actor, section, cursors[section])
+      : Promise.resolve({ items: [], next: null } as DashboardPage)),
+  );
+  const bySection = Object.fromEntries(DASHBOARD_SECTIONS.map((section, index) => [section, pages[index]])) as Record<DashboardSection, DashboardPage>;
   return {
-    reviews: reviewPage.items,
-    suggestions: suggestionPage.items,
-    photos: photoPage.items,
-    activity: activityPage.items,
+    reviews: bySection.reviews.items,
+    suggestions: bySection.suggestions.items,
+    photos: bySection.photos.items,
+    activity: bySection.activity.items,
     next: {
-      reviews: reviewPage.next,
-      suggestions: suggestionPage.next,
-      photos: photoPage.next,
-      activity: activityPage.next,
+      reviews: bySection.reviews.next,
+      suggestions: bySection.suggestions.next,
+      photos: bySection.photos.next,
+      activity: bySection.activity.next,
     },
   };
 }

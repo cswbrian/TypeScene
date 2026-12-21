@@ -51,6 +51,8 @@ export type GlyphSpecimen = {
   label?: string;
   contributor_id?: string | null;
   r2_crop_key: string;
+  crop_w?: number | null;
+  crop_h?: number | null;
   focus_rank: string | null;
   font_type_slug?: string | null;
   font_type_name?: string | null;
@@ -145,6 +147,7 @@ export async function listGlyphSpecimens(
   const res = await env.DB.prepare(
     `
     SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
+           o.bbox_w AS crop_w, o.bbox_h AS crop_h,
            o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
     FROM glyph_occurrences o
@@ -176,15 +179,19 @@ export type WallGlyph = {
   photo_id: string;
   r2_crop_key: string;
   last_added_at: string;
+  crop_w: number | null;
+  crop_h: number | null;
 };
 
 export async function getGlyphStat(character: string): Promise<WallGlyph | null> {
   const row = await env.DB.prepare(
     `
-    SELECT label, specimen_count, cover_occurrence_id AS occurrence_id,
-           cover_photo_id AS photo_id, cover_crop_key AS r2_crop_key, last_added_at
-    FROM glyph_stats
-    WHERE label = ?
+    SELECT gs.label, gs.specimen_count, gs.cover_occurrence_id AS occurrence_id,
+           gs.cover_photo_id AS photo_id, gs.cover_crop_key AS r2_crop_key, gs.last_added_at,
+           o.bbox_w AS crop_w, o.bbox_h AS crop_h
+    FROM glyph_stats gs
+    LEFT JOIN glyph_occurrences o ON o.id = gs.cover_occurrence_id
+    WHERE gs.label = ?
     `,
   )
     .bind(character)
@@ -228,11 +235,13 @@ export async function listWallPage(options: {
     }
     const res = await env.DB.prepare(
       `
-      SELECT label, specimen_count, cover_occurrence_id AS occurrence_id,
-             cover_photo_id AS photo_id, cover_crop_key AS r2_crop_key, last_added_at
-      FROM glyph_stats
-      WHERE (? IS NULL OR specimen_count < ? OR (specimen_count = ? AND label > ?))
-      ORDER BY specimen_count DESC, label ASC
+      SELECT gs.label, gs.specimen_count, gs.cover_occurrence_id AS occurrence_id,
+             gs.cover_photo_id AS photo_id, gs.cover_crop_key AS r2_crop_key, gs.last_added_at,
+             o.bbox_w AS crop_w, o.bbox_h AS crop_h
+      FROM glyph_stats gs
+      LEFT JOIN glyph_occurrences o ON o.id = gs.cover_occurrence_id
+      WHERE (? IS NULL OR gs.specimen_count < ? OR (gs.specimen_count = ? AND gs.label > ?))
+      ORDER BY gs.specimen_count DESC, gs.label ASC
       LIMIT ?
       `,
     )
@@ -255,11 +264,13 @@ export async function listWallPage(options: {
     }
     const res = await env.DB.prepare(
       `
-      SELECT label, specimen_count, cover_occurrence_id AS occurrence_id,
-             cover_photo_id AS photo_id, cover_crop_key AS r2_crop_key, last_added_at
-      FROM glyph_stats
-      WHERE (? IS NULL OR last_added_at < ? OR (last_added_at = ? AND label > ?))
-      ORDER BY last_added_at DESC, label ASC
+      SELECT gs.label, gs.specimen_count, gs.cover_occurrence_id AS occurrence_id,
+             gs.cover_photo_id AS photo_id, gs.cover_crop_key AS r2_crop_key, gs.last_added_at,
+             o.bbox_w AS crop_w, o.bbox_h AS crop_h
+      FROM glyph_stats gs
+      LEFT JOIN glyph_occurrences o ON o.id = gs.cover_occurrence_id
+      WHERE (? IS NULL OR gs.last_added_at < ? OR (gs.last_added_at = ? AND gs.label > ?))
+      ORDER BY gs.last_added_at DESC, gs.label ASC
       LIMIT ?
       `,
     )
@@ -283,10 +294,12 @@ export async function findGlyphStatsByLabels(labels: string[]): Promise<WallGlyp
   const placeholders = unique.map(() => "?").join(", ");
   const res = await env.DB.prepare(
     `
-    SELECT label, specimen_count, cover_occurrence_id AS occurrence_id,
-           cover_photo_id AS photo_id, cover_crop_key AS r2_crop_key, last_added_at
-    FROM glyph_stats
-    WHERE label IN (${placeholders})
+    SELECT gs.label, gs.specimen_count, gs.cover_occurrence_id AS occurrence_id,
+           gs.cover_photo_id AS photo_id, gs.cover_crop_key AS r2_crop_key, gs.last_added_at,
+           o.bbox_w AS crop_w, o.bbox_h AS crop_h
+    FROM glyph_stats gs
+    LEFT JOIN glyph_occurrences o ON o.id = gs.cover_occurrence_id
+    WHERE gs.label IN (${placeholders})
     `,
   )
     .bind(...unique)
@@ -366,6 +379,7 @@ export async function listSpecimensByFont(
   const res = await env.DB.prepare(
     `
     SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
+           o.bbox_w AS crop_w, o.bbox_h AS crop_h,
            o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
     FROM glyph_occurrences o
@@ -412,6 +426,7 @@ export async function listSpecimensByCalligrapher(
   const res = await env.DB.prepare(
     `
     SELECT o.id AS occurrence_id, o.photo_id, o.label, p.contributor_id, o.r2_crop_key, o.focus_rank,
+           o.bbox_w AS crop_w, o.bbox_h AS crop_h,
            o.font_type_slug, ft.name_zh AS font_type_name, ft.name_en AS font_type_name_en, p.calligrapher,
            p.city, p.city_key, p.country, u.display_name AS contributor_name, u.handle AS contributor_handle
     FROM glyph_occurrences o
@@ -621,14 +636,172 @@ export type MapPhotoRow = {
   city_key: string | null;
 };
 
-export async function listMapPhotos(): Promise<MapPhotoRow[]> {
+export type MapClusterRow = {
+  lat: number;
+  lng: number;
+  count: number;
+};
+
+export type MapCityRow = {
+  city: string | null;
+  city_key: string | null;
+  count: number;
+  center_lat: number;
+  center_lng: number;
+  min_lat: number;
+  min_lng: number;
+  max_lat: number;
+  max_lng: number;
+};
+
+const MAX_MAP_CLUSTERS = 5000;
+
+function mapClusterCellSize(zoom: number): number {
+  if (zoom < 3) return 4;
+  if (zoom < 5) return 2;
+  if (zoom < 7) return 1;
+  if (zoom < 9) return 0.5;
+  return 0.25;
+}
+
+export async function listMapClusters(zoom = 8): Promise<MapClusterRow[]> {
+  const cellSize = mapClusterCellSize(Math.max(0, Math.min(22, zoom)));
+  const res = await env.DB.prepare(
+    `
+    SELECT AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS count
+    FROM photos
+    WHERE status = 'published' AND lat IS NOT NULL AND lng IS NOT NULL
+    GROUP BY CAST((lat + 90.0) / ? AS INTEGER), CAST((lng + 180.0) / ? AS INTEGER)
+    ORDER BY count DESC
+    LIMIT ?
+    `,
+  ).bind(cellSize, cellSize, MAX_MAP_CLUSTERS).all<MapClusterRow>();
+  return res.results ?? [];
+}
+
+export async function listMapCities(): Promise<MapCityRow[]> {
+  const res = await env.DB.prepare(
+    `
+    SELECT MAX(city) AS city, MAX(city_key) AS city_key, COUNT(*) AS count,
+           AVG(lat) AS center_lat, AVG(lng) AS center_lng,
+           MIN(lat) AS min_lat, MIN(lng) AS min_lng,
+           MAX(lat) AS max_lat, MAX(lng) AS max_lng
+    FROM photos
+    WHERE status = 'published' AND lat IS NOT NULL AND lng IS NOT NULL
+      AND COALESCE(NULLIF(city_key, ''), NULLIF(city, '')) IS NOT NULL
+    GROUP BY COALESCE(NULLIF(city_key, ''), city)
+    ORDER BY count DESC
+    `,
+  ).all<MapCityRow>();
+  return res.results ?? [];
+}
+
+export async function listMapPhotosInBounds(bounds: {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  limit?: number;
+}): Promise<MapPhotoRow[]> {
+  const limit = Math.min(Math.max(Math.floor(bounds.limit ?? 80), 1), 100);
+  const longitudeClause = bounds.west <= bounds.east
+    ? "lng BETWEEN ? AND ?"
+    : "(lng >= ? OR lng <= ?)";
   const res = await env.DB.prepare(
     `
     SELECT id, lat, lng, r2_thumb_key, city, city_key
     FROM photos
     WHERE status = 'published' AND lat IS NOT NULL AND lng IS NOT NULL
+      AND lat BETWEEN ? AND ? AND ${longitudeClause}
     ORDER BY published_at DESC, id DESC
+    LIMIT ?
     `,
-  ).all<MapPhotoRow>();
+  ).bind(bounds.south, bounds.north, bounds.west, bounds.east, limit).all<MapPhotoRow>();
+  return res.results ?? [];
+}
+
+// --- Browse index previews -------------------------------------------------
+
+export type PreviewImage = { src: string; width: number | null; height: number | null };
+
+type PreviewRow = { k: string; w: number | null; h: number | null };
+
+const PREVIEW_SQL = {
+  font: `SELECT o.r2_crop_key AS k, o.bbox_w AS w, o.bbox_h AS h
+         FROM glyph_occurrences o JOIN photos p ON p.id = o.photo_id
+         WHERE o.font_type_slug = ? AND p.status = 'published'
+         ORDER BY o.id DESC LIMIT ?`,
+  calligrapher: `SELECT o.r2_crop_key AS k, o.bbox_w AS w, o.bbox_h AS h
+         FROM photos p JOIN glyph_occurrences o ON o.photo_id = p.id
+         WHERE p.calligrapher = ? AND p.status = 'published'
+         ORDER BY p.id DESC, o.id DESC LIMIT ?`,
+  city: `SELECT r2_thumb_key AS k, width AS w, height AS h
+         FROM photos WHERE city_key = ? AND status = 'published'
+         ORDER BY published_at DESC, id LIMIT ?`,
+  category: `SELECT p.r2_thumb_key AS k, p.width AS w, p.height AS h
+         FROM photo_categories pc JOIN photos p ON p.id = pc.photo_id
+         WHERE pc.category_id = ? AND p.status = 'published'
+         ORDER BY p.published_at DESC, p.id LIMIT ?`,
+  contributor: `SELECT r2_thumb_key AS k, width AS w, height AS h
+         FROM photos WHERE contributor_id = ? AND status = 'published'
+         ORDER BY published_at DESC, id LIMIT ?`,
+} as const;
+
+/**
+ * A few recent images per group for index cards. One indexed LIMIT query per
+ * group, sent as a single D1 batch, so cost tracks the number of cards rather
+ * than the size of the archive.
+ */
+export async function listPreviews(
+  kind: keyof typeof PREVIEW_SQL,
+  keys: (string | number)[],
+  perGroup = 4,
+): Promise<Map<string | number, PreviewImage[]>> {
+  const out = new Map<string | number, PreviewImage[]>();
+  if (keys.length === 0) return out;
+  const stmt = env.DB.prepare(PREVIEW_SQL[kind]);
+  const results = await env.DB.batch<PreviewRow>(keys.map((key) => stmt.bind(key, perGroup)));
+  const isCrop = kind === "font" || kind === "calligrapher";
+  keys.forEach((key, i) => {
+    out.set(
+      key,
+      (results[i]?.results ?? []).map((r) => ({
+        src: isCrop ? cropUrl({ r2_crop_key: r.k }) : thumbUrl({ r2_thumb_key: r.k }),
+        width: r.w ?? null,
+        height: r.h ?? null,
+      })),
+    );
+  });
+  return out;
+}
+
+export type CalligrapherStat = { name: string; specimen_count: number };
+
+export async function listCalligrapherStats(): Promise<CalligrapherStat[]> {
+  const res = await env.DB.prepare(
+    `
+    SELECT p.calligrapher AS name, COUNT(*) AS specimen_count
+    FROM photos p
+    JOIN glyph_occurrences o ON o.photo_id = p.id
+    WHERE p.status = 'published' AND p.calligrapher IS NOT NULL AND p.calligrapher != ''
+    GROUP BY p.calligrapher
+    ORDER BY specimen_count DESC, name ASC
+    LIMIT 500
+    `,
+  ).all<CalligrapherStat>();
+  return res.results ?? [];
+}
+
+export async function listContributorStats(): Promise<ContributorStat[]> {
+  const res = await env.DB.prepare(
+    `
+    SELECT u.id, u.handle, u.display_name, cs.photo_count
+    FROM contributor_stats cs
+    JOIN users u ON u.id = cs.contributor_id
+    WHERE u.status = 'active' AND u.handle IS NOT NULL AND cs.photo_count > 0
+    ORDER BY cs.photo_count DESC, u.display_name ASC
+    LIMIT 500
+    `,
+  ).all<ContributorStat>();
   return res.results ?? [];
 }

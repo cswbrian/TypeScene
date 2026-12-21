@@ -133,7 +133,7 @@ async function callOpenRouter(params: {
   return { boxes, category_slugs, category_slug: category_slugs[0] ?? "" };
 }
 
-function logVision(event: "vision_ok" | "vision_fail" | "vision_retry", fields: Record<string, unknown>) {
+function logVision(event: "vision_ok" | "vision_fail", fields: Record<string, unknown>) {
   console.log(JSON.stringify({ event, ...fields }));
 }
 
@@ -154,30 +154,12 @@ export async function detectCharacters(params: {
     logVision("vision_ok", { model: primary, boxes: result.boxes.length, bytes, ms: Date.now() - started });
     return result;
   } catch (primaryErr) {
-    logVision("vision_retry", {
+    logVision("vision_fail", {
       model: primary,
       bytes,
       ms: Date.now() - started,
       error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
     });
-    try {
-      const result = await callOpenRouter({ base64Jpeg, apiKey: params.apiKey, model: primary, fetchImpl });
-      logVision("vision_ok", {
-        model: primary,
-        via: "retry",
-        boxes: result.boxes.length,
-        bytes,
-        ms: Date.now() - started,
-      });
-      return result;
-    } catch (retryErr) {
-      logVision("vision_fail", {
-        model: primary,
-        bytes,
-        ms: Date.now() - started,
-        error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-      });
-      throw retryErr;
-    }
+    throw primaryErr;
   }
 }

@@ -14,6 +14,8 @@ test("isCacheablePublicPath matches public gallery and browse routes only", () =
   assert.equal(isCacheablePublicPath("/api/wall"), true);
   assert.equal(isCacheablePublicPath("/map"), true);
   assert.equal(isCacheablePublicPath("/api/map"), true);
+  assert.equal(isCacheablePublicPath("/api/collect/options"), true);
+  assert.equal(isCacheablePublicPath("/sitemap.xml"), true);
   assert.equal(isCacheablePublicPath("/en"), true);
   assert.equal(isCacheablePublicPath("/en/cities"), true);
   assert.equal(isCacheablePublicPath("/en/photos/7240af7a4ae89d2d"), true);
@@ -32,6 +34,10 @@ test("publicCacheRequest keys HTML by worker version so deploys miss stale asset
   assert.equal(
     publicCacheRequest("https://typescene.monsoonclub.co/?sort=popular", "abc").url,
     "https://typescene.monsoonclub.co/?sort=popular&__cv=abc",
+  );
+  assert.equal(
+    publicCacheRequest("https://typescene.monsoonclub.co/?utm_source=newsletter&q=茶&fbclid=abc").url,
+    "https://typescene.monsoonclub.co/?q=%E8%8C%B6",
   );
 });
 

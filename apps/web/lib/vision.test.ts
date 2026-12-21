@@ -73,34 +73,23 @@ test("detectCharacters keeps router-engrave as a craft category", async () => {
   assert.deepEqual(result.category_slugs, ["architecture", "router-engrave"]);
 });
 
-test("detectCharacters retries the primary model once and never calls Qwen", async () => {
+test("detectCharacters does not retry a failed provider request", async () => {
   const calledModels: string[] = [];
   const mockFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     calledModels.push(body.model);
-    if (calledModels.length === 1) {
-      return new Response("geo-blocked", { status: 403 });
-    }
-    return Response.json({
-      choices: [{
-        message: {
-          content: JSON.stringify({
-            category_slug: "invalid-category",
-            items: [{ text: "龍", weight: 0.8, box_2d: [10, 20, 300, 400] }],
-          }),
-        },
-      }],
-    });
+    return new Response("geo-blocked", { status: 403 });
   }) as typeof fetch;
 
-  const result = await detectCharacters({
-    jpeg: new Uint8Array([0xff, 0xd8]),
-    apiKey: "test-key",
-    fetchImpl: mockFetch,
-  });
-  assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL, DEFAULT_VISION_MODEL]);
-  assert.equal(result.category_slug, "");
-  assert.equal(result.boxes[0].text, "龍");
+  await assert.rejects(
+    () => detectCharacters({
+      jpeg: new Uint8Array([0xff, 0xd8]),
+      apiKey: "test-key",
+      fetchImpl: mockFetch,
+    }),
+    /OpenRouter returned 403.*geo-blocked/,
+  );
+  assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL]);
 });
 
 test("OpenRouter errors keep a short response body for logs", async () => {
@@ -117,5 +106,5 @@ test("OpenRouter errors keep a short response body for logs", async () => {
     }),
     /OpenRouter returned 403.*not available in your region/,
   );
-  assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL, DEFAULT_VISION_MODEL]);
+  assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL]);
 });

@@ -135,6 +135,7 @@ function draftFromPayload(payload: EditPayload, width: number, height: number): 
 
 const MAX_ORIGINAL_EDGE = 2400;
 const MAX_CROP_EDGE = 800;
+const VISION_PREVIEW_EDGE = 1600;
 
 const defaultLicence = "cc-by-nc-4.0";
 function qualityCopy(level: CropQuality["level"], locale: Locale) {
@@ -161,9 +162,9 @@ function draw(
   return canvas;
 }
 
-function encode(canvas: HTMLCanvasElement, type: string) {
+function encode(canvas: HTMLCanvasElement, type: string, quality = 0.92) {
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(
-    blob => blob ? resolve(blob) : reject(new Error("Could not prepare image")), type, 0.92,
+    blob => blob ? resolve(blob) : reject(new Error("Could not prepare image")), type, quality,
   ));
 }
 
@@ -301,7 +302,7 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
     setMessage(null);
     try {
       const frame = pixels(targetCrop, full[2], full[3]);
-      const body = await encode(draw(photo, frame, 1920), "image/jpeg");
+      const body = await encode(draw(photo, frame, VISION_PREVIEW_EDGE), "image/jpeg", 0.86);
       const response = await fetch("/api/collect/characters", {
         method: "POST",
         headers: { "Content-Type": "image/jpeg" },
@@ -1005,7 +1006,7 @@ export default function Collect({ locale }: { locale: Locale }) {
       setDraft(draftFromPayload(payload, image.naturalWidth, image.naturalHeight));
       setPhoto({ image, source });
     }
-    fetch("/api/collect").then(async response => {
+    Promise.all([fetch("/api/collect"), fetch("/api/collect/options")]).then(async ([response, optionsResponse]) => {
       const body = await response.json().catch(() => null) as
         | ({ user: null; authConfigured?: boolean } | { user: UserInfo } & Partial<Choices>)
         | null;
@@ -1018,7 +1019,9 @@ export default function Collect({ locale }: { locale: Locale }) {
         setAuthConfigured(Boolean("authConfigured" in body && body.authConfigured));
         return;
       }
-      setChoices(body as Choices);
+      const options = await optionsResponse.json().catch(() => null) as Partial<Choices> | null;
+      if (!optionsResponse.ok || !options) throw new Error();
+      setChoices({ ...body, ...options } as Choices);
       const reviewId = params.get("review");
       const suggestId = params.get("suggest");
       const editId = params.get("edit");

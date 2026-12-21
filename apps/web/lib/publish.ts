@@ -7,6 +7,9 @@ import { getAppEnv } from "./env.ts";
 import { buildStatsSyncStatements } from "./stats.ts";
 import { bumpPhotoUpdatedAt, photoSnapshot, staleClosePending, writeAudit } from "./audit.ts";
 
+// Browse index pages show recent images, so purge them when photos change.
+const INDEX_PREVIEW_PATHS = ["/fonts", "/cities", "/categories", "/calligraphers", "/contributors", "/api/collect/options"];
+
 type Archive = Pick<typeof env, "DB" | "IMAGES">;
 
 export type PublishOptions = {
@@ -526,7 +529,7 @@ export async function updatePhoto(
     ].map(x => (x.startsWith("/") ? x : `/glyphs/${encodeURIComponent(x)}`)).concat(
       [...new Set([existing.calligrapher, p.calligrapher].filter((name): name is string => !!name))]
         .map(name => `/calligraphers/${encodeURIComponent(name)}`),
-    ), getAppEnv().CF_VERSION_METADATA?.id);
+    ).concat(INDEX_PREVIEW_PATHS), getAppEnv().CF_VERSION_METADATA?.id);
   }
 
   if (keepCorrectionId) {
@@ -610,6 +613,7 @@ export async function deletePhoto(
     `/photos/${photoId}`,
     ...[...new Set(labels)].map(l => `/glyphs/${encodeURIComponent(l)}`),
     ...(existing.calligrapher ? [`/calligraphers/${encodeURIComponent(existing.calligrapher)}`] : []),
+    ...INDEX_PREVIEW_PATHS,
   ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }
@@ -674,6 +678,7 @@ export async function deleteGlyph(
     `/photos/${row.photo_id}`,
     `/glyphs/${encodeURIComponent(row.label)}`,
     ...(row.calligrapher ? [`/calligraphers/${encodeURIComponent(row.calligrapher)}`] : []),
+    ...INDEX_PREVIEW_PATHS,
   ], getAppEnv().CF_VERSION_METADATA?.id);
   return new Response(null, { status: 204 });
 }
