@@ -45,6 +45,7 @@ export async function GET() {
     sitemapEntries("/cities", "<changefreq>daily</changefreq><priority>0.7</priority>"),
     sitemapEntries("/map", "<changefreq>daily</changefreq><priority>0.8</priority>"),
     sitemapEntries("/categories", "<changefreq>weekly</changefreq><priority>0.7</priority>"),
+    sitemapEntries("/calligraphers", "<changefreq>weekly</changefreq><priority>0.6</priority>"),
   ];
 
   for (const f of fontsRes.results ?? []) {

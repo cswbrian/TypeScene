@@ -6,6 +6,7 @@ import OwnerEdit from "@/app/photos/[id]/owner-edit";
 import { cropUrl, getGlyphStat, listGlyphSpecimens } from "@/lib/db";
 import { localeHref, localizedName, pageTitle, parseLocale, placeLabel, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -83,7 +84,7 @@ export default async function GlyphPage({
     <main className="character-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="character-title">
-        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }]} />
         <h1>{character}</h1>
         <p className="meta">{t(locale, "browse.specimenCount", { count: totalCount })}</p>
       </header>
@@ -95,7 +96,7 @@ export default async function GlyphPage({
           return (
             <article key={s.occurrence_id} className="specimen-card">
               <Link href={href(`/photos/${s.photo_id}`)} prefetch={false}>
-                <img src={cropUrl(s)} alt={t(locale, "glyph.specimenAlt", { character, n: i + 1 })} loading={i < 4 ? "eager" : "lazy"} />
+                <img src={cropUrl(s)} alt={t(locale, "glyph.specimenAlt", { character, n: i + 1 })} width={s.crop_w ?? undefined} height={s.crop_h ?? undefined} loading={i < 4 ? "eager" : "lazy"} />
               </Link>
               <div className="specimen-card-links">
                 {s.font_type_slug && fontName && (

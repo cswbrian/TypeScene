@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { cropUrl, getCalligrapherStat, listSpecimensByCalligrapher } from "@/lib/db";
 import { localeHref, pageTitle, parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import { aspectStyle } from "@/lib/aspect";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -62,7 +64,7 @@ export default async function CalligrapherDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }, { label: t(locale, "calligraphers.heading"), href: href("/calligraphers") }]} />
         <h1>{stat.name}</h1>
         <p className="meta">{t(locale, "browse.specimenCount", { count: stat.specimen_count })}</p>
       </header>
@@ -76,10 +78,13 @@ export default async function CalligrapherDetailPage({
                 key={item.occurrence_id}
                 href={href(`/photos/${item.photo_id}`)}
                 className="specimen"
+                style={aspectStyle(item.crop_w, item.crop_h)}
                 prefetch={false}
               >
                 <img
                   src={cropUrl(item)}
+                  width={item.crop_w ?? undefined}
+                  height={item.crop_h ?? undefined}
                   alt={item.label ? `${item.label} (${stat.name})` : stat.name}
                   loading={index < 8 ? "eager" : "lazy"}
                   decoding="async"

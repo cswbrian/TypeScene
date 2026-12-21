@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { localeHref, t, type Locale } from "@/lib/i18n";
+import { localeHref, stripLocalePrefix, t, type Locale } from "@/lib/i18n";
 import HeaderAccount from "./header-account";
 import LangSwitch from "./lang-switch";
 
@@ -17,10 +18,15 @@ export default function HeaderNav({
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  // The layout is not re-rendered on client navigation, so read the live path.
+  const livePath = stripLocalePrefix(usePathname() || pathname);
+  const section = navSection(livePath);
+  const current = (name: Exclude<NavSection, null>) =>
+    section !== name ? undefined : livePath === NAV_ROOTS[name] ? "page" : "true";
 
   useEffect(() => {
     setOpen(false);
-  }, [pathname, search]);
+  }, [pathname, search, section]);
 
   useEffect(() => {
     if (!open) return;
@@ -39,13 +45,13 @@ export default function HeaderNav({
   return (
     <>
       <nav id={panelId} className={open ? "is-open" : undefined}>
-        <Link className="nav-gallery" href={localeHref("/", locale)} prefetch={false} onClick={closeMenu}>
+        <Link className="nav-gallery" href={localeHref("/", locale)} prefetch={false} onClick={closeMenu} aria-current={current("gallery")}>
           {t(locale, "nav.gallery")}
         </Link>
-        <Link className="nav-map" href={localeHref("/map", locale)} prefetch={false} onClick={closeMenu}>
+        <Link className="nav-map" href={localeHref("/map", locale)} prefetch={false} onClick={closeMenu} aria-current={current("map")}>
           {t(locale, "nav.map")}
         </Link>
-        <Link className="nav-collect" href={localeHref("/collect", locale)} prefetch={false} onClick={closeMenu}>
+        <Link className="nav-collect" href={localeHref("/collect", locale)} prefetch={false} onClick={closeMenu} aria-current={current("collect")}>
           {t(locale, "nav.collect")}
         </Link>
         <span className="nav-util">
@@ -65,4 +71,18 @@ export default function HeaderNav({
       </button>
     </>
   );
+}
+
+type NavSection = "gallery" | "map" | "collect" | null;
+
+const NAV_ROOTS: Record<Exclude<NavSection, null>, string> = { gallery: "/", map: "/map", collect: "/collect" };
+
+const GALLERY_SECTIONS = ["/glyphs", "/photos", "/fonts", "/cities", "/categories", "/calligraphers", "/contributors"];
+
+function navSection(path: string): NavSection {
+  if (path === "/") return "gallery";
+  const under = (base: string) => path === base || path.startsWith(`${base}/`);
+  if (under("/map")) return "map";
+  if (under("/collect")) return "collect";
+  return GALLERY_SECTIONS.some(under) ? "gallery" : null;
 }

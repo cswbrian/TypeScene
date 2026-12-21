@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { htmlLang, localeHref, parseLocale, t } from "@/lib/i18n";
 import HeaderNav from "./header-nav";
+import NavTracker from "./nav-tracker";
 import "./globals.css";
 
 async function requestLocale() {
@@ -70,6 +71,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           <HeaderNav locale={locale} pathname={pathname} search={search} />
         </header>
         {children}
+        <NavTracker />
       </body>
     </html>
   );

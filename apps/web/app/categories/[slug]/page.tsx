@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import PhotoGrid from "@/app/photo-grid";
 import { getCategoryStatBySlug, listPhotosByFilter } from "@/lib/db";
 import { localeHref, localizedName, pageTitle, parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -60,7 +60,7 @@ export default async function CategoryDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href={href("/categories")} prefetch={false}>{t(locale, "categories.all")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }, { label: t(locale, "categories.heading"), href: href("/categories") }]} />
         <h1>{name}</h1>
         <p className="meta">{t(locale, "browse.photoCount", { count: stat.photo_count })}</p>
       </header>

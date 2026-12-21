@@ -7,6 +7,8 @@ export type WallTilePayload = {
   src: string;
   specimenCount: number;
   large: boolean;
+  width: number | null;
+  height: number | null;
 };
 
 export function toWallTile(g: WallGlyph): WallTilePayload {
@@ -18,6 +20,8 @@ export function toWallTile(g: WallGlyph): WallTilePayload {
     src: cropUrl(g),
     specimenCount: g.specimen_count,
     large: multi,
+    width: g.crop_w ?? null,
+    height: g.crop_h ?? null,
   };
 }
 

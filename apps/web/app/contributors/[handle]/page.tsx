@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import PhotoGrid from "@/app/photo-grid";
 import { getContributorStatByHandle, listPhotosByFilter } from "@/lib/db";
 import { localeHref, parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -58,7 +58,7 @@ export default async function ContributorDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }, { label: t(locale, "contributors.heading"), href: href("/contributors") }]} />
         <h1>{stat.display_name}</h1>
         <p className="meta">{`@${stat.handle} · ${t(locale, "browse.photoCount", { count: stat.photo_count })}`}</p>
       </header>

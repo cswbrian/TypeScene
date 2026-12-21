@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import PhotoGrid from "@/app/photo-grid";
 import { getCityStat, listPhotosByFilter } from "@/lib/db";
 import { cityLabel, localeHref, pageTitle, parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -61,7 +61,7 @@ export default async function CityDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href={href("/cities")} prefetch={false}>{t(locale, "cities.all")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }, { label: t(locale, "cities.heading"), href: href("/cities") }]} />
         <h1>{city}</h1>
         <p className="meta">{t(locale, "browse.photoCount", { count: stat.photo_count })}</p>
       </header>

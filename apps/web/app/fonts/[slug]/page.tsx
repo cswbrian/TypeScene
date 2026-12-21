@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { cropUrl, getFontStatBySlug, listSpecimensByFont } from "@/lib/db";
 import { localeHref, localizedName, pageTitle, parseLocale, t } from "@/lib/i18n";
 import { localizedCanonical, seoAlternates } from "@/lib/seo";
+import { aspectStyle } from "@/lib/aspect";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -61,7 +63,7 @@ export default async function FontDetailPage({
     <main className="browse-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="browse-header">
-        <Link className="back" href={href("/fonts")} prefetch={false}>{t(locale, "fonts.all")}</Link>
+        <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }, { label: t(locale, "fonts.heading"), href: href("/fonts") }]} />
         <h1>{name}</h1>
         <p className="meta">{t(locale, "browse.specimenCount", { count: stat.specimen_count })}</p>
       </header>
@@ -75,10 +77,13 @@ export default async function FontDetailPage({
                 key={item.occurrence_id}
                 href={href(`/photos/${item.photo_id}`)}
                 className="specimen"
+                style={aspectStyle(item.crop_w, item.crop_h)}
                 prefetch={false}
               >
                 <img
                   src={cropUrl(item)}
+                  width={item.crop_w ?? undefined}
+                  height={item.crop_h ?? undefined}
                   alt={item.label ? `${item.label} (${name})` : name}
                   loading={index < 8 ? "eager" : "lazy"}
                   decoding="async"

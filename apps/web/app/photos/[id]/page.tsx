@@ -8,6 +8,7 @@ import { formatCameraSummary, parseCameraMetadataJson } from "@/lib/exif";
 import { cityLabel, licenceLabel, localeHref, localizedName, pageTitle, parseLocale, placeLabel, t } from "@/lib/i18n";
 import { licenceUrl, localizedCanonical, seoAlternates } from "@/lib/seo";
 import OwnerEdit from "./owner-edit";
+import Breadcrumbs from "@/app/breadcrumbs";
 
 export async function generateMetadata({
   params,
@@ -111,11 +112,11 @@ export default async function PhotoPage({
   return (
     <main className="photo-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(imageLd) }} />
-      <img className="photo-hero" src={originalUrl(photo)} alt={title} />
+      <img className="photo-hero" src={originalUrl(photo)} alt={title} width={photo.width ?? undefined} height={photo.height ?? undefined} />
       <div className="photo-info">
         <h1 className="sr-only">{title}</h1>
         <div className="photo-actions">
-          <Link className="back" href={href("/")} prefetch={false}>{t(locale, "browse.backGallery")}</Link>
+          <Breadcrumbs label={t(locale, "nav.breadcrumb")} items={[{ label: t(locale, "nav.gallery"), href: href("/") }]} />
           <OwnerEdit photoId={photo.id} contributorId={photo.contributor_id} locale={locale} />
         </div>
 
@@ -125,18 +126,12 @@ export default async function PhotoPage({
               {occurrences.map((occ) => (
                 <div key={occ.id} className="glyph-grid-item">
                   <Link href={href(`/glyphs/${encodeURIComponent(occ.label)}`)} prefetch={false}>
-                    <img src={cropUrl(occ)} alt={occ.label} />
+                    <img src={cropUrl(occ)} alt={occ.label} width={occ.bbox_w} height={occ.bbox_h} loading="lazy" />
                   </Link>
                   {occ.font_type_slug && (occ.font_type_name || occ.font_type_name_en) && (
                     <Link className="glyph-font-tag" href={href(`/fonts/${encodeURIComponent(occ.font_type_slug)}`)} prefetch={false}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 12 5l8 14" /><path d="M7.5 14h9" /></svg>
                       {localizedName({ name_zh: occ.font_type_name, name_en: occ.font_type_name_en }, locale)}
-                    </Link>
-                  )}
-                  {photo.calligrapher && (
-                    <Link className="glyph-font-tag" href={href(`/calligraphers/${encodeURIComponent(photo.calligrapher)}`)} prefetch={false}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 3.8-4.5 7-4.5S17.5 16 19 19" /></svg>
-                      {photo.calligrapher}
                     </Link>
                   )}
                 </div>

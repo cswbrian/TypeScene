@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { WallSort } from "@/lib/db";
+import { aspectStyle } from "@/lib/aspect";
 import { localeHref, t, type Locale } from "@/lib/i18n";
 
 export type WallTile = {
@@ -12,6 +13,8 @@ export type WallTile = {
   src: string;
   specimenCount: number;
   large: boolean;
+  width?: number | null;
+  height?: number | null;
 };
 
 export default function CharacterWall({
@@ -115,9 +118,17 @@ export default function CharacterWall({
             key={tile.occurrenceId}
             href={tile.href}
             className={tile.large ? "specimen large" : "specimen"}
+            style={aspectStyle(tile.width, tile.height)}
             prefetch={false}
           >
-            <img src={tile.src} alt={tile.label} loading={index < 8 ? "eager" : "lazy"} decoding="async" />
+            <img
+              src={tile.src}
+              alt={tile.label}
+              width={tile.width ?? undefined}
+              height={tile.height ?? undefined}
+              loading={index < 8 ? "eager" : "lazy"}
+              decoding="async"
+            />
             {tile.specimenCount > 1 && <span className="specimen-count">{`×${tile.specimenCount}`}</span>}
           </Link>
         ))}

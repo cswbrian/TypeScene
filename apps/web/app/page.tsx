@@ -85,25 +85,31 @@ export default async function Home({
         <>
           <div className="filter-summary">
             <span>{t(locale, "home.counts", { glyphs: totals.glyphCount, specimens: totals.specimenCount })}</span>
-            <div className="filter-links">
-              {showingSearch ? (
+            {showingSearch ? (
+              <div className="filter-links">
                 <Link href={href("/")} prefetch={false}>{t(locale, "home.clearSearch")}</Link>
-              ) : (
-                <>
-                  <Link href={href("/?sort=recent")} prefetch={false} aria-current={sort === "recent" ? "page" : undefined}>
-                    {t(locale, "home.recent")}
-                  </Link>
-                  <Link href={href("/")} prefetch={false} aria-current={sort === "popular" ? "page" : undefined}>
-                    {t(locale, "home.popular")}
-                  </Link>
-                  <Link href={href("/fonts")} prefetch={false}>{t(locale, "home.fonts")}</Link>
-                  <Link href={href("/cities")} prefetch={false}>{t(locale, "home.cities")}</Link>
-                  <Link href={href("/map")} prefetch={false}>{t(locale, "home.map")}</Link>
-                  <Link href={href("/categories")} prefetch={false}>{t(locale, "home.categories")}</Link>
-                </>
-              )}
-            </div>
+              </div>
+            ) : (
+              <nav className="sort-toggle" aria-label={t(locale, "home.sortLabel")}>
+                <Link href={href("/")} prefetch={false} aria-current={sort === "popular" ? "page" : undefined}>
+                  {t(locale, "home.popular")}
+                </Link>
+                <Link href={href("/?sort=recent")} prefetch={false} aria-current={sort === "recent" ? "page" : undefined}>
+                  {t(locale, "home.recent")}
+                </Link>
+              </nav>
+            )}
           </div>
+          {!showingSearch && (
+            <nav className="browse-by" aria-label={t(locale, "home.browseBy")}>
+              <span>{t(locale, "home.browseBy")}</span>
+              <Link href={href("/fonts")} prefetch={false}>{t(locale, "home.fonts")}</Link>
+              <Link href={href("/cities")} prefetch={false}>{t(locale, "home.cities")}</Link>
+              <Link href={href("/categories")} prefetch={false}>{t(locale, "home.categories")}</Link>
+              <Link href={href("/calligraphers")} prefetch={false}>{t(locale, "home.calligraphers")}</Link>
+              <Link href={href("/contributors")} prefetch={false}>{t(locale, "home.contributors")}</Link>
+            </nav>
+          )}
           <CharacterWall
             tiles={tiles}
             initialCursor={wallPage.nextCursor}

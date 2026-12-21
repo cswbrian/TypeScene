@@ -28,6 +28,8 @@ export default function PhotoGrid({
             <Link key={photo.id} href={localeHref(`/photos/${photo.id}`, locale)} className="browse-photo-card" prefetch={false}>
               <img
                 src={thumbUrl(photo)}
+                width={photo.width ?? undefined}
+                height={photo.height ?? undefined}
                 alt={caption || t(locale, "browse.photoAlt")}
                 loading={index < 6 ? "eager" : "lazy"}
                 decoding="async"

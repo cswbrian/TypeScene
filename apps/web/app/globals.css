@@ -3,7 +3,8 @@
 :root {
   --paper: #101010;
   --ink: #faf9f6;
-  --vermilion: #c8ff01;
+  --accent: #c8ff01;
+  --danger: #ff6b5b;
   --muted: #aaa9a6;
   --line: #383838;
   --gutter: clamp(1rem, 3.5vw, 5rem);
@@ -26,11 +27,11 @@ a {
 
 a:hover,
 summary:hover {
-  color: var(--vermilion);
+  color: var(--accent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--vermilion);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -114,7 +115,7 @@ nav a {
 }
 
 .nav-account button:hover {
-  color: var(--vermilion);
+  color: var(--accent);
 }
 
 .lang-switch {
@@ -180,7 +181,7 @@ nav a {
 }
 
 .nav-toggle:hover {
-  color: var(--vermilion);
+  color: var(--accent);
 }
 
 @media (max-width: 640px) {
@@ -228,13 +229,11 @@ nav a {
   }
 }
 
-body:has(.home-gallery, .character-page, .photo-page) nav a.nav-gallery::before,
-body:has(.world-map-page) nav a.nav-map::before,
-body:has(.collect) nav a.nav-collect::before {
+.site-header nav > a[aria-current]::before {
   content: "";
   width: 0.5em;
   height: 0.5em;
-  background: var(--vermilion);
+  background: var(--accent);
 }
 
 main {
@@ -308,7 +307,52 @@ main {
   font-size: clamp(0.875rem, 1.2vw, 1.125rem);
 }
 
-.filter-summary a,
+.filter-summary {
+  flex-wrap: wrap;
+}
+
+.filter-summary .sort-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+}
+
+.sort-toggle a {
+  padding: 0.35rem 0.8rem;
+  color: var(--muted);
+}
+
+.sort-toggle a + a {
+  border-left: 1px solid var(--line);
+}
+
+.sort-toggle a[aria-current="page"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.browse-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin: 0 0 max(1.5rem, var(--gutter));
+  color: var(--muted);
+  font-size: clamp(0.875rem, 1.2vw, 1.125rem);
+}
+
+.browse-by a {
+  color: var(--ink);
+}
+
+.browse-by a:hover {
+  color: var(--accent);
+}
+
+.filter-summary:has(+ .browse-by) {
+  margin-bottom: 0.75rem;
+}
+
+.filter-summary .filter-links a,
 .empty a {
   text-decoration: underline;
 }
@@ -399,7 +443,7 @@ main {
 }
 
 .owner-icon-btn:hover {
-  color: var(--vermilion);
+  color: var(--accent);
   border-color: var(--line);
 }
 
@@ -412,7 +456,7 @@ main {
 
 .owner-actions [role="alert"],
 .owner-error {
-  color: var(--vermilion);
+  color: var(--danger);
 }
 
 .owner-text-btn {
@@ -425,8 +469,8 @@ main {
 }
 
 .owner-text-btn.is-danger {
-  border-color: var(--vermilion);
-  color: var(--vermilion);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .owner-text-btn:hover {
@@ -437,6 +481,16 @@ main {
   width: 100%;
   max-height: 80vh;
   object-fit: contain;
+}
+
+/* Keep the photo in view while the metadata column scrolls. */
+@media (min-width: 701px) {
+  .photo-hero {
+    position: sticky;
+    top: var(--gutter);
+    max-height: calc(100dvh - 2 * var(--gutter));
+    object-position: top;
+  }
 }
 
 .place-map {
@@ -459,7 +513,7 @@ main {
   padding: 0.55rem 0.75rem;
   font-size: 0.9rem;
 }
-.place-map:hover span { color: var(--vermilion); }
+.place-map:hover span { color: var(--accent); }
 
 .photo-info section.photo-glyphs {
   margin-top: 1.25rem;
@@ -517,7 +571,7 @@ main {
 }
 
 .photo-info summary::marker {
-  color: var(--vermilion);
+  color: var(--accent);
 }
 
 .photo-info pre {
@@ -548,16 +602,27 @@ main {
 }
 
 .character-wall {
-  columns: 8;
-  column-gap: var(--gap);
+  --row: clamp(5.5rem, 9vw, 10rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+/* Justified rows: each tile grows in proportion to its aspect ratio so every
+   tile in a row ends up the same height. Appending tiles only touches the last
+   row, and reading order runs left to right. The spacer stops a short last
+   row from stretching. */
+.character-wall::after {
+  content: "";
+  flex: 1000 1 0;
 }
 
 .specimen {
+  --ar: 1;
   position: relative;
   display: block;
-  width: 100%;
-  break-inside: avoid;
-  margin-bottom: var(--gap);
+  flex: var(--ar) 1 calc(var(--ar) * var(--row));
+  min-width: 0;
 }
 
 .specimen-count {
@@ -565,7 +630,7 @@ main {
   top: 0.5rem;
   right: 0.5rem;
   padding: 0.15em 0.5em;
-  background: var(--vermilion);
+  background: var(--accent);
   color: var(--paper);
   font-size: 0.8rem;
   font-weight: 600;
@@ -576,6 +641,8 @@ main {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: var(--ar);
+  object-fit: contain;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -605,10 +672,6 @@ main {
 }
 
 @media (max-width: 700px) {
-  .character-wall {
-    columns: 4;
-  }
-
   .character-page,
   .photo-page {
     grid-template-columns: minmax(0, 1fr);
@@ -638,11 +701,6 @@ main {
   gap: 0.75rem;
 }
 
-.filter-links a[aria-current="page"] {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
 
 .wall-pagination {
   display: flex;
@@ -694,10 +752,8 @@ main {
   stroke-linejoin: round;
 }
 
-.browse-page {
+.me-page {
   max-width: 1100px;
-  margin: 0 auto;
-  padding: 2rem var(--gap) 4rem;
 }
 
 .me-page section {
@@ -746,16 +802,41 @@ main {
   margin-bottom: 1.5rem;
 }
 
-.browse-header .back {
+.browse-header .crumbs {
   width: 100%;
+}
+
+.crumbs {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: clamp(0.875rem, 1.1vw, 1rem);
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Trailing separators: the page's own heading follows the last crumb. */
+.crumbs li::after {
+  content: "›";
+  margin: 0 0.5em;
+  color: var(--muted);
+}
+
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
 }
 
 .browse-header h1 {
-  font-size: 2rem;
+  font-size: clamp(1.75rem, 3vw, 3rem);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
 }
 
 .browse-header .meta {
@@ -765,22 +846,59 @@ main {
 
 .browse-index-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: var(--gap);
+  margin: 0;
   list-style: none;
   padding: 0;
 }
 
-.browse-index-list a {
+.index-card {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 0.85rem 1rem;
+  flex-direction: column;
+  height: 100%;
   border: 1px solid var(--line);
 }
 
-.browse-index-list a:hover {
+.index-card:hover {
   border-color: var(--ink);
+}
+
+/* Groups with nothing published yet stay listed but recede. */
+.index-card:has(.index-card-preview:empty) {
+  opacity: 0.5;
+}
+
+.index-card-preview {
+  display: flex;
+  gap: 2px;
+  height: clamp(5.5rem, 9vw, 8rem);
+  overflow: hidden;
+  background: #191919;
+}
+
+.index-card-preview img {
+  --ar: 1;
+  flex: var(--ar) 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+}
+
+.index-card-text {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.index-card-title {
+  font-weight: 600;
+}
+
+.index-card:hover .index-card-title {
+  color: var(--accent);
 }
 
 .browse-photo-grid {
@@ -864,8 +982,8 @@ main {
 }
 
 .map-city-btn:hover {
-  border-color: var(--vermilion);
-  color: var(--vermilion);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .map-city-btn span {
@@ -895,7 +1013,7 @@ main {
 
 .map-thumb:hover {
   transform: scale(1.14);
-  border-color: var(--vermilion);
+  border-color: var(--accent);
   z-index: 5;
 }
 
