@@ -29,13 +29,22 @@ Concise reference for how TypeScene runs locally and how it is designed to run o
 
 Founder attribute backfill (`pnpm run rescan`) uses `PATCH /api/photos/:id/attributes` to fill missing fonts and categories and does not rewrite R2 objects. Batch collect (`pnpm run batch-collect`) reuses production `POST /api/collect/characters` and `POST /api/collect` with the founder session cookie, stores uploads as `draft`, prints `/collect?edit=<id>` for review, and moves uploaded files to `done/`. Save keeps the draft hidden; Publish sets `published`. Plan: [`2026-12-17-attribute-rescan-and-batch-collect.md`](superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md).
 
-## 4. Roadmap to Production
+## 4. Current implementation and remaining work
 
-Active work is tracked in [`docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md`](superpowers/plans/2026-12-17-deployment-and-community-auth.md):
+The dated deployment plan is a historical implementation record. See
+[`current-status.md`](current-status.md) for the current handoff summary.
 
-- **Phase 0:** Local cleanup (complete) + Cloudflare D1/R2 provisioning & Worker edge HTML caching.
-- **Phase 1:** Minimal Google OIDC login (`oauth_accounts` + hashed D1 `sessions`).
-- **Phase 2:** Protected Worker AI route (`POST /api/collect/characters`) with 30/day per-user quota (`ai_usage`) and spend-capped OpenRouter key.
-- **Phase 3:** Community uploads (immediate publish, client resize caps, GPS opt-out, camera EXIF `metadata_json`, derived `country`).
-- **Phase 4:** Minimal `/admin` post-publish unpublish (sets `status = 'rejected'` + deletes all R2 keys) and user suspension.
-- **Phase 5:** Custom domain (`typescene.monsoonclub.co`), R2 media domain (`media.typescene.monsoonclub.co`), and bilingual (`zh-Hant` / `en`) UI.
+Implemented in the current tree:
+
+- Cloudflare Worker deployment with D1, R2, static assets, observability, and
+  local Miniflare development.
+- Google OIDC sessions, contributor accounts, quotas, and protected upload/AI
+  routes.
+- Community collection, drafts, publishing, metadata, corrections, audit, and
+  admin dashboard flows.
+- Anonymous public-page caching, keyset browsing, SEO routes, bilingual URL
+  handling, fonts, categories, and map browsing.
+
+Remaining work should be verified against source and current production state;
+the historical plan is not a reliable checklist for deciding whether a feature
+exists.

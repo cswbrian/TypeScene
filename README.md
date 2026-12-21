@@ -18,10 +18,14 @@ spec.md          # Product & MVP specification
 | Document | Purpose |
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | Current system architecture, caching, media delivery, and cost/security design |
+| [docs/current-status.md](docs/current-status.md) | Current implementation state and maintainer handoff notes |
 | [packages/db/README.md](packages/db/README.md) | D1 migrations and current database tables |
-| [docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md](docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md) | Active deployment, Google SSO, AI quota, and launch plan |
+| [docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md](docs/superpowers/plans/2026-12-17-deployment-and-community-auth.md) | Historical deployment, Google SSO, AI quota, and launch record |
 | [docs/superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md](docs/superpowers/plans/2026-12-17-attribute-rescan-and-batch-collect.md) | Founder attribute backfill and local batch collect |
 | [spec.md](spec.md) | Product vision and MVP specification |
+
+Agent and contributor guidance: [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md),
+and [CONTRIBUTING.md](CONTRIBUTING.md). Read `AGENTS.md` before making changes.
 
 ## Local Development
 

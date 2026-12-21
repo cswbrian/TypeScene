@@ -47,7 +47,7 @@ The platform is intended for a worldwide audience, including people interested i
 | Public browsing           | No account required                                                                         |
 | Homepage                  | Gallery-first                                                                               |
 | Discovery                 | Gallery, glyph explorer, map and text search                                                |
-| Community                 | Bookmarks, personal collections and correction suggestions                                  |
+| Community                 | Contributor profiles and correction suggestions                                               |
 | Likes/comments/following  | Not part of MVP                                                                             |
 | Archive access            | Public                                                                                      |
 | Image reuse               | Open reuse is the intended direction, subject to explicit licensing and rights confirmation |
@@ -244,11 +244,9 @@ The initial release should focus on a useful, visually compelling public archive
 - Submission status
 - Admin approval before publication
 
-**Personal features**
+**Contributor features**
 
-- Bookmark photographs
-- Bookmark glyphs
-- Create personal collections
+- View contributions and correction history
 - Suggest corrections
 
 **Administration**
@@ -267,7 +265,6 @@ The initial release should focus on a useful, visually compelling public archive
 - Compare examples of the same character
 - Advanced search and filters
 - Contributor profiles
-- Shareable public collections
 
 ### Phase 3 — Advanced Archive
 
@@ -289,14 +286,11 @@ Do not build Phase 2 or Phase 3 features before the core archive and contributio
 - Explore
 - Glyphs
 - Map
-- Collections
 
 ### Contributor area
 
 - Upload
 - My Contributions
-- My Bookmarks
-- My Collections
 - Suggested Corrections
 - Account Settings
 
@@ -339,12 +333,12 @@ Do not build Phase 2 or Phase 3 features before the core archive and contributio
 3. Visitor compares the different visual specimens.
 4. Visitor opens an occurrence to see its original photograph and context.
 
-### Journey D — Curate a Personal Archive
+### Journey D — Correct the Archive
 
-1. Registered user bookmarks a photograph or glyph.
-2. User creates a personal collection.
-3. User adds and organises saved items.
-4. User can revisit the collection.
+1. Registered user opens a published photograph.
+2. User suggests a correction to metadata or glyph labels.
+3. The owner or an administrator reviews the suggestion.
+4. The approved correction becomes part of the archive history.
 
 ---
 
@@ -402,11 +396,8 @@ For this project, Cloudflare is the simpler starting point. AWS remains a valid 
 
 ### Initial workflow
 
-Photograph upload (or local seed batch)
-→ **Vision LLM focus** (OpenRouter; default Gemini Flash) — primary/secondary/other groups + style
-→ OCR processing as box / crop helper and fallback
-→ Glyph **candidate** extraction (crop + guessed character + scores)
-→ Heuristic ranking / suggested include
+Photograph upload (or founder batch collect)
+→ **Vision LLM suggestions** (OpenRouter Gemini Flash) — character boxes, groups, style and categories
 → **Human glyph review** (edit character, include or exclude)
 → Metadata suggestions
 → Contributor / admin review of the photograph
@@ -430,22 +421,19 @@ For each photograph, the system produces a **reviewable list of findings**. Each
 
 Auto-include is allowed only when one cluster is clearly dominant; otherwise the human opts in. Vision focus and OCR geometry are both **suggestions**. An upper-band OCR second pass may improve façade box recall when the vision model gives text without tight boxes.
 
-The same contract applies to the local seed pipeline and to a future in-browser “live” review after upload.
+The same review contract applies to interactive collection and founder batch
+collect.
 
 ### Initial implementation
 
-**Vision-first for focus:** call OpenRouter with a multimodal model (default `google/gemini-2.5-flash`; benchmark against one Qwen VL such as `qwen/qwen2.5-vl-72b-instruct`). Store suggestions only (`identify` / bench under `tools/ocr-pipeline`). Never auto-convert Traditional ↔ Simplified.
+**Vision-first suggestions:** the Worker calls OpenRouter with the configured
+multimodal model, defaulting to `google/gemini-3.8-flash`. Suggestions are
+reviewed by the contributor before publication. Traditional and Simplified
+forms are never silently converted.
 
-**OCR helper:** PaddleOCR still produces local boxes/crops and a fallback when vision is unavailable.
-
-For seed preparation:
-
-- Run vision identify + OCR locally; emit **candidates**, not final archive rows.
-- Allow manual correction and include/exclude through a review step (local first; website later).
-- Store raw OCR / vision output separately from approved text and inclusion decisions.
-- Do not invent per-character boxes by naïvely slicing multi-character lines; prefer model boxes, true single-character detections, or leave multi-character lines as text context until reviewed.
-
-Heavy models stay off Cloudflare Workers (batch / async later).
+The browser can draw and adjust boxes manually when AI suggestions are disabled
+or unavailable. Raw recognition values remain separate from approved labels,
+and the server validates all published occurrences.
 
 ### Machine suggestions vs human decisions
 
@@ -459,11 +447,10 @@ Heavy models stay off Cloudflare Workers (batch / async later).
 
 Optional LLM enrichment (category, description, location) may write **suggestions only**. It must not overwrite raw OCR, human metadata, crop geometry, or inclusion decisions.
 
-### Future processing
+### Current and future processing
 
-A later version can introduce an asynchronous OCR pipeline using a queue and a dedicated processing environment, feeding the **same candidate → review → publish** UI.
-
-Potential AI-assisted metadata:
+The current workflow runs vision suggestions during collection and keeps human
+review as the publication boundary. Potential AI-assisted metadata includes:
 
 - Character recognition
 - Text extraction
@@ -499,9 +486,6 @@ Suggested initial tables:
 | PHOTOS            | Original photographs and metadata          |
 | GLYPHS            | Unique Chinese characters and aliases      |
 | GLYPH_OCCURRENCES | Each occurrence of a glyph in a photograph |
-| COLLECTIONS       | User-created collections                   |
-| COLLECTION_ITEMS  | Items belonging to collections             |
-| BOOKMARKS         | Saved photographs and glyphs               |
 | CORRECTIONS       | Suggested and approved corrections         |
 | CATEGORIES        | Photograph categories                      |
 | LICENCES          | Reuse and attribution information          |
@@ -628,8 +612,6 @@ Final licence wording and policy should be reviewed before public launch.
 
 ### 5. My Archive
 
-- Bookmarks
-- Personal collections
 - Contributions
 - Suggested corrections
 
@@ -648,7 +630,7 @@ Cost-control principles:
 - Store photographs in R2.
 - Keep database records compact.
 - Generate thumbnails locally.
-- Avoid paid OCR APIs during the initial stage.
+- Cap AI spend and keep manual review available when AI is unavailable.
 - Avoid unnecessary third-party services.
 - Monitor storage and request limits.
 - Configure billing alerts where available.
@@ -690,18 +672,15 @@ A zero-cost launch is a target, not a guarantee. Actual cost depends on storage,
 - Store metadata in D1.
 - Add submission status and moderation.
 
-### Step 4 — OCR and Glyph Extraction
+### Step 4 — Vision-assisted Glyph Review
 
-- Prepare local OCR pipeline.
-- Extract Traditional Chinese text.
-- Generate glyph occurrence records.
+- Generate vision suggestions.
+- Generate glyph occurrence records after human review.
 - Build contributor correction interface.
 - Build admin review interface.
 
-### Step 5 — Personal Features
+### Step 5 — Contributor Corrections
 
-- Bookmarks
-- Personal collections
 - Suggested corrections
 
 ### Step 6 — Founding Collection and Launch
@@ -729,8 +708,6 @@ The first release should be considered successful when:
 - Registered users can upload photographs.
 - Contributors can correct OCR suggestions.
 - Admins can review and publish submissions.
-- Users can bookmark photographs and glyphs.
-- Users can create personal collections.
 - The archive can operate within the intended free-tier budget at its initial scale.
 
 ---
@@ -761,7 +738,6 @@ Official documentation and pricing references:
 - Cloudflare R2: [https://developers.cloudflare.com/r2/](https://developers.cloudflare.com/r2/)
 - AWS Free Tier: [https://aws.amazon.com/free/](https://aws.amazon.com/free/)
 - AWS Free Tier documentation: [https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html)
-- PaddleOCR: [https://github.com/PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
 - Creative Commons licences: [https://creativecommons.org/share-your-work/cclicenses/](https://creativecommons.org/share-your-work/cclicenses/)
 
 ---

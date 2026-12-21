@@ -1,6 +1,7 @@
 # Attribute Rescan and Batch Collect Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Historical implementation plan. Use the repository-wide instructions in
+> [`AGENTS.md`](../../../AGENTS.md) when maintaining the related founder tools.
 
 **Goal:** Backfill missing font types and categories on already-published photos, and add a founder CLI that AI-identifies a local photo folder into review sidecars before publishing through the existing collect API.
 
@@ -23,7 +24,7 @@
 | Target order | Local Miniflare, then production. |
 | Auth | Founder/admin only. Localhost without Google OAuth already acts as `founder`. Production uses `__Host-session` cookie plus `Origin`. |
 | Quota | Calls go through `POST /api/collect/characters`. Founder/admin stay exempt from the 30/day cap. |
-| Out of scope | UI rescan button, replacing boxes/crops, auto-publish, reviving `tools/ocr-pipeline`, community-user batch upload. |
+| Out of scope | UI rescan button, replacing boxes/crops, auto-publish, reviving the retired offline pipeline, community-user batch upload. |
 
 ## Current Gap
 

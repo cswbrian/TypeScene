@@ -26,14 +26,21 @@ From `apps/web`:
 pnpm run db:migrate:local
 ```
 
-Uses the placeholder D1 id in `apps/web/cloudflare.config.ts` (`00000000-0000-4000-8000-000000000001`) with local Miniflare state under `apps/web/.cloudflare/`.
+Uses the D1 binding configured in `apps/web/cloudflare.config.ts` with local
+Miniflare state under `apps/web/.cloudflare/`. The local state is generated and
+ignored by Git; do not edit its SQLite files directly.
 
-## Remote Apply (once Cloudflare D1 is provisioned)
+## Remote Apply
+
+The production D1 and R2 resources are already configured in
+`apps/web/cloudflare.config.ts`. Applying a migration changes production data
+and requires explicit review and approval.
 
 ```bash
 cd apps/web
 pnpm exec cf auth login
-pnpm exec cf d1 create typescene          # copy UUID into cloudflare.config.ts
-pnpm exec cf r2 bucket create typescene-images
-NODE_OPTIONS='--experimental-strip-types' pnpm exec cf d1 migrations apply <UUID> --dir ../../packages/db/migrations
+pnpm run db:migrate:remote
 ```
+
+Migrations are append-only. There is no general rollback command; use a new
+corrective migration and document the recovery path when necessary.

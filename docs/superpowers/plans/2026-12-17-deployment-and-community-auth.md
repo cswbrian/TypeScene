@@ -1,5 +1,9 @@
 # TypeScene — Deployment & Community Auth Plan
 
+> Historical implementation record. For current repository state, use
+> [`docs/current-status.md`](../../current-status.md). The phase checklist and
+> “current gaps” section below may describe an earlier revision of the code.
+
 **Status:** Deployed live at `https://typescene.monsoonclub.co/` (media served via `https://media.typescene.monsoonclub.co/`) — Phases 1–3 + Phase 5 custom domain & R2 media domain live; pending Google Cloud Console callback confirmation for `typescene.monsoonclub.co`, Worker `caches.default` + Cloudflare alerts, Phase 4 (`/admin`), and Phase 5 bilingual UI
 **Date:** 2026-12-17
 **Target domain:** `https://typescene.monsoonclub.co/` (live; R2 media on `https://media.typescene.monsoonclub.co/`)
@@ -64,7 +68,7 @@ flowchart LR
 | **`/collect` UI** | Hidden from nav in prod; fetches `/__collect/characters` | Show `收集` (or `上載`) in header; prompt Google sign-in when logged out; call `/api/collect/characters` |
 | **Media & public caching** | `/api/media/[...key]` sets `max-age=3600`; `/` shuffles on the server and scans all `glyph_occurrences` every visit | Set `public, max-age=31536000, immutable` in R2 `httpMetadata` + `/api/media`; add `MEDIA_BASE_URL` for R2 public domain; move `/` shuffle client-side and cache anonymous public HTML in Worker `caches.default` (0 D1 reads on hit) |
 | **Admin safety valve** | None | Minimal `/admin` view for `founder`/`admin` roles to see recent uploads, unpublish bad uploads (removing R2 objects), and suspend abusive accounts |
-| **Legacy offline pipeline** | `tools/ocr-pipeline/` (~979 MB), `tools/import/`, `packages/schema/`, `data/` | Remove obsolete offline batch pipeline and update root `README.md` |
+| **Legacy offline pipeline** | Retired before the current Worker implementation | No offline OCR/import pipeline is part of the current product |
 | **Cloudflare bindings** | Placeholder D1 UUID in `apps/web/cloudflare.config.ts`; `db:migrate:remote` stub | Provision real D1 + R2, wire remote migrations and secrets |
 
 ---
@@ -217,7 +221,7 @@ Guards run in strict order before calling OpenRouter:
 | `apps/web/app/explore/page.tsx` | Delete (launching fresh on `typescene.monsoonclub.co`) |
 | `apps/web/app/api/health/route.ts` | Return generic `"error"` instead of raw `err.message` in production |
 | `apps/web/app/collect/examples.ts` | Remove unused `chinatown` fixture (keep `salon` for `boxes.test.ts`) |
-| `tools/`, `packages/schema/`, `data/`, duplicate spec, `.gitignore`, `README.md` | Remove obsolete offline Python OCR/importer pipeline + seed data + duplicate spec; add `*.tsbuildinfo` to `.gitignore`; update `README.md` |
+| Legacy cleanup and documentation | Retire obsolete offline pipeline and duplicate planning material; update current documentation |
 
 ---
 
@@ -225,7 +229,7 @@ Guards run in strict order before calling OpenRouter:
 
 - [ ] **Phase 0 — Legacy Cleanup, Cloudflare Infrastructure & Caching Foundation**
   - **Local cleanup & code prep (done):**
-    - [x] Remove obsolete offline pipeline (`tools/ocr-pipeline/`, `tools/import/`, `packages/schema/`, `data/`), duplicate `docs/superpowers/specs/2026-11-05-typescene-mvp-spec.md`, and `apps/web/app/explore/page.tsx`; add `*.tsbuildinfo` to `.gitignore` and update root `README.md`, `apps/web/README.md`, `packages/db/README.md`, and `docs/architecture.md`
+    - [x] Retire the obsolete offline pipeline and duplicate planning material; add `*.tsbuildinfo` to `.gitignore` and update the current documentation
     - [x] Clean up `app/api/health/route.ts` (hide raw error messages in prod), `app/page.tsx` + `app/character-wall.tsx` (remove hardcoded seed `featured` list, replace `specimen-link.tsx`, move shuffle client-side with `lib/shuffle.ts`), `lib/db.ts` + `lib/media.ts` (drop unused `r2_thumb_key`/`date_photographed` from `listGlyphSpecimens()` + add optional `MEDIA_BASE_URL`), `app/collect/examples.ts` (drop unused `chinatown`), and add `pnpm test` script
     - [x] Set `Cache-Control: public, max-age=31536000, immutable` on `/api/media/[...key]`
   - **Cloudflare remote setup:**
