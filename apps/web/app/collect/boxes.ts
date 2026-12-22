@@ -25,7 +25,8 @@ export type Suggestion = Rect & {
   confidence?: number;
   weight?: number;
 };
-export type Box = Suggestion & { id: number; selected: boolean; raw?: string; vision?: boolean };
+// seq: position in the AI's reading-order output (or the saved order for drafts).
+export type Box = Suggestion & { id: number; selected: boolean; raw?: string; vision?: boolean; seq?: number };
 export const FULL_RECT: Rect = { x: 0, y: 0, w: 1000, h: 1000 };
 const clamp = (n: number, max = 1000) => Math.max(0, Math.min(max, n));
 
@@ -213,4 +214,84 @@ export function fromVision(data: unknown) {
     });
   }
   return boxes;
+}
+
+/** Intersection over union of two rectangles in 0–1000 photo space. */
+export function overlap(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return 0;
+  const inter = w * h;
+  return inter / (a.w * a.h + b.w * b.h - inter);
+}
+
+/** Drop incoming boxes that duplicate a box already on the photo. */
+export function withoutDuplicates<T extends Rect>(incoming: readonly T[], existing: readonly Rect[], threshold = 0.5): T[] {
+  return incoming.filter(b => !existing.some(e => overlap(b, e) >= threshold));
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+function clusterLines<T>(items: readonly T[], key: (t: T) => number, size: number): T[][] {
+  const lines: { center: number; items: T[] }[] = [];
+  for (const item of [...items].sort((a, b) => key(a) - key(b))) {
+    const line = lines[lines.length - 1];
+    if (line && Math.abs(key(item) - line.center) <= size * 0.6) {
+      line.items.push(item);
+      line.center = line.items.reduce((sum, i) => sum + key(i), 0) / line.items.length;
+    } else {
+      lines.push({ center: key(item), items: [item] });
+    }
+  }
+  return lines.map(l => l.items);
+}
+
+/**
+ * Geometric fallback: taller-than-wide layouts read as vertical columns, right
+ * to left, top to bottom; otherwise rows top to bottom, left to right. `aspect`
+ * is photo width / height, since 0–1000 coordinates stretch differently on
+ * each axis. Geometry cannot tell a right-to-left plaque from a modern sign,
+ * so prefer the AI's own order when there is one.
+ */
+export function geometricOrder<T extends Rect>(boxes: readonly T[], aspect = 1): T[] {
+  if (boxes.length < 2) return [...boxes];
+  const span = unionRect(boxes)!;
+  const vertical = span.h > span.w * aspect * 1.2;
+  const cx = (b: Rect) => b.x + b.w / 2;
+  const cy = (b: Rect) => b.y + b.h / 2;
+  if (vertical) {
+    return clusterLines(boxes, cx, median(boxes.map(b => b.w)))
+      .reverse()
+      .flatMap(col => col.sort((a, b) => cy(a) - cy(b)));
+  }
+  return clusterLines(boxes, cy, median(boxes.map(b => b.h)))
+    .flatMap(row => row.sort((a, b) => cx(a) - cx(b)));
+}
+
+/**
+ * Reading order for the tray and Prev/Next. Boxes from the AI keep the order
+ * the AI listed them in, which follows each sign's reading direction. Boxes the
+ * collector drew are ordered geometrically and placed after their nearest
+ * sequenced neighbour, since they usually fill a character the AI missed.
+ */
+export function readingOrder<T extends Rect & { seq?: number }>(boxes: readonly T[], aspect = 1): T[] {
+  const sequenced = boxes.filter(b => b.seq != null).sort((a, b) => a.seq! - b.seq!);
+  const loose = geometricOrder(boxes.filter(b => b.seq == null), aspect);
+  if (!sequenced.length) return loose;
+  const out = [...sequenced];
+  const center = (b: Rect) => ({ x: (b.x + b.w / 2) * aspect, y: b.y + b.h / 2 });
+  for (const box of loose) {
+    const c = center(box);
+    let best = 0, bestDistance = Infinity;
+    out.forEach((other, i) => {
+      const o = center(other);
+      const d = Math.hypot(o.x - c.x, o.y - c.y);
+      if (d < bestDistance) { bestDistance = d; best = i; }
+    });
+    out.splice(best + 1, 0, box);
+  }
+  return out;
 }

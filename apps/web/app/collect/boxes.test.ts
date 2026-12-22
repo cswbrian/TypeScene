@@ -10,6 +10,10 @@ import {
   inSelection,
   move,
   moveCrop,
+  overlap,
+  geometricOrder,
+  readingOrder,
+  withoutDuplicates,
   pixels,
   rectangle,
   remapRectToCrop,
@@ -145,4 +149,52 @@ test("stored pixel boxes land back on the same board cells", () => {
   const stored = pixels({ x: 100, y: 200, w: 300, h: 400 }, 2400, 1600);
   assert.deepEqual(fromPixels(stored, 2400, 1600), { x: 100, y: 200, w: 300, h: 400 });
   assert.deepEqual(pixels(fromPixels(stored, 2400, 1600), 2400, 1600), stored);
+});
+
+const box = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
+
+test("reading order scans a horizontal sign left to right, row by row", () => {
+  const a = box(100, 100), b = box(220, 110), c = box(340, 95), d = box(120, 300);
+  // Ranked by confidence, the AI might return them as c, d, a, b.
+  assert.deepEqual(geometricOrder([c, d, a, b]), [a, b, c, d]);
+});
+
+test("reading order scans a vertical sign by columns, right to left", () => {
+  const r1 = box(600, 100), r2 = box(605, 220), r3 = box(598, 340);
+  const l1 = box(450, 100), l2 = box(452, 220), l3 = box(448, 340);
+  assert.deepEqual(geometricOrder([l2, r3, l1, r1, l3, r2]), [r1, r2, r3, l1, l2, l3]);
+});
+
+test("reading order uses photo aspect to tell a wide row from a tall column", () => {
+  // Two boxes side by side in 0–1000 space; on a very tall photo (aspect 0.2)
+  // the run is physically narrow, so it is still read left to right as one row.
+  const left = box(100, 100, 100, 40), right = box(220, 100, 100, 40);
+  assert.deepEqual(geometricOrder([right, left], 0.2), [left, right]);
+  // A single tall column reads top to bottom.
+  const top = box(100, 100, 40, 100), bottom = box(100, 260, 40, 100);
+  assert.deepEqual(geometricOrder([bottom, top], 1), [top, bottom]);
+});
+
+test("overlap and duplicate removal keep only new boxes", () => {
+  assert.equal(overlap(box(0, 0), box(0, 0)), 1);
+  assert.equal(overlap(box(0, 0), box(200, 0)), 0);
+  const existing = [box(100, 100)];
+  const fresh = withoutDuplicates([box(105, 102), box(400, 400)], existing);
+  assert.deepEqual(fresh, [box(400, 400)]);
+});
+
+test("reading order keeps the AI sequence for a right-to-left plaque and couplets", () => {
+  // Plaque 龍慶堂 read right to left, then the right couplet, then the left one.
+  const lintel = [box(560, 50, 90, 90), box(450, 50, 90, 90), box(340, 50, 90, 90)];
+  const right = [box(700, 200, 50, 60), box(700, 270, 50, 60)];
+  const left = [box(250, 200, 50, 60), box(250, 270, 50, 60)];
+  const ai = [...lintel, ...right, ...left].map((b, seq) => ({ ...b, seq }));
+  const shuffled = [ai[4], ai[0], ai[6], ai[2], ai[5], ai[1], ai[3]];
+  assert.deepEqual(readingOrder(shuffled), ai);
+});
+
+test("reading order slots a hand-drawn box after its nearest AI neighbour", () => {
+  const ai = [box(100, 100), box(220, 100), box(460, 100)].map((b, seq) => ({ ...b, seq }));
+  const drawn = box(340, 100);
+  assert.deepEqual(readingOrder([drawn, ...ai]), [ai[0], ai[1], drawn, ai[2]]);
 });

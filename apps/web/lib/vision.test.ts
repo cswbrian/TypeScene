@@ -4,6 +4,7 @@ import {
   DEFAULT_VISION_MODEL,
   detectCharacters,
   isJpegBytes,
+  parseVisionJson,
   readBoundedBody,
   resolveVisionModel,
 } from "./vision.ts";
@@ -107,4 +108,23 @@ test("OpenRouter errors keep a short response body for logs", async () => {
     /OpenRouter returned 403.*not available in your region/,
   );
   assert.deepEqual(calledModels, [DEFAULT_VISION_MODEL]);
+});
+
+test("parseVisionJson keeps complete items from a reply cut off mid-item", () => {
+  const full = JSON.stringify({
+    category_slugs: ["shop-signs"],
+    items: [
+      { text: "大", group: "大安", box_2d: [1, 2, 3, 4] },
+      { text: "安", group: "大安", box_2d: [5, 6, 7, 8] },
+    ],
+  });
+  const cut = full.slice(0, full.lastIndexOf('"group"') + 12); // ends inside a string
+  assert.throws(() => JSON.parse(cut));
+  const data = parseVisionJson(cut, "length") as { items: { text: string }[]; category_slugs: string[] };
+  assert.deepEqual(data.items.map(i => i.text), ["大"]);
+  assert.deepEqual(data.category_slugs, ["shop-signs"]);
+});
+
+test("parseVisionJson still fails when nothing is recoverable, naming the finish reason", () => {
+  assert.throws(() => parseVisionJson('{"category_slugs":["neon"],"items":[{"text":"', "length"), /finish_reason=length/);
 });

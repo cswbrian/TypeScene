@@ -113,6 +113,11 @@
   background: #c8ff0115;
 }
 .collect .recognizing strong { display: block; font-size: 1.15rem; font-weight: 650; }
+.collect .recognizing { display: grid; gap: .35rem; justify-items: start; margin: 0 0 .75rem; }
+.collect .recognizing span { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+.collect .recognizing .elapsed { display: inline; color: var(--muted); font-size: .95rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.collect .recognizing button { min-height: 36px; padding: .25rem .8rem; }
+.collect .ai-rerun { margin: 0 0 .75rem; }
 .collect .recognizing span { color: var(--muted); }
 .collect .skeleton-tray i {
   aspect-ratio: 1; flex: 0 0 76px; background: #292929;

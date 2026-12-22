@@ -12,10 +12,13 @@ import {
   isCropped,
   isFontTypeSlug,
   pixels,
+  readingOrder,
   remapRectToCrop,
   selectedNeighbor,
   unmapRectFromCrop,
   unionRect,
+  visibleAt,
+  withoutDuplicates,
   type Box,
   type FontTypeSlug,
   type Frame,
@@ -124,6 +127,7 @@ function draftFromPayload(payload: EditPayload, width: number, height: number): 
         text: o.label,
         raw: o.ocr_raw_char ?? "",
         selected: true,
+        seq: i,
         group: o.cluster_label || undefined,
         vision: o.box_source === "vision",
         ...(isFontTypeSlug(o.font_type) ? { font_type: o.font_type } : {}),
@@ -177,6 +181,16 @@ function Preview({ photo, frame, small = false, locale = "zh-Hant" }: { photo: H
   return <canvas ref={ref} aria-label={small ? t(locale, "collect.previewCrop") : t(locale, "collect.previewSelect")} />;
 }
 
+function Elapsed({ since, locale }: { since: number; locale: Locale }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [since]);
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  return <span className="elapsed">{t(locale, "collect.elapsed", { seconds })}</span>;
+}
+
 function Workspace({ photo, source, choices, change, draft, locale, mode = "edit", correctionId }: {
   photo: HTMLImageElement; source: File; choices: Choices; change: () => void; draft?: EditDraft; locale: Locale;
   mode?: EditorMode; correctionId?: number;
@@ -198,9 +212,14 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
     draft ? "" : choices.ai.enabled ? null : t(locale, "collect.aiDisabled"),
   );
   const recognizing = message === null;
+  const [aiStartedAt, setAiStartedAt] = useState<number | null>(null);
+  const boxesRef = useRef(boxes);
+  boxesRef.current = boxes;
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [existing, setExisting] = useState("");
+  // Continues across AI runs so a later run's boxes read after earlier ones.
+  const nextSeq = useRef(draft?.boxes.length ?? 0);
   const nextId = useRef((draft?.boxes.reduce((max, b) => Math.max(max, b.id), 0) ?? 0) + 1);
   const originalBoxes = useRef<Box[]>(draft?.boxes ?? []);
   const aiAbort = useRef<AbortController | null>(null);
@@ -211,7 +230,10 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
   const trayScroll = useRef({ top: 0, left: 0 });
   const blurCache = useRef<Map<string, number | null>>(new Map());
   const blurCanvas = useRef<HTMLCanvasElement | null>(null);
-  const selected = boxes.filter(b => b.selected);
+  // Reading order, not AI confidence order, so the tray and Prev/Next follow the sign.
+  const aspect = photo.naturalWidth / photo.naturalHeight;
+  const inReadingOrder = (list: Box[]) => readingOrder(list.filter(b => b.selected), aspect);
+  const selected = useMemo(() => inReadingOrder(boxes), [boxes, photo]);
   const editIndex = edit ? selected.findIndex(b => b.id === edit.id) : -1;
   const requiredCrop = unionRect(selected);
   const displayFrame: Frame = cropping || edit ? full : pixels(photoCrop, full[2], full[3]);
@@ -300,6 +322,7 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
     const controller = new AbortController();
     aiAbort.current = controller;
     setMessage(null);
+    setAiStartedAt(Date.now());
     try {
       const frame = pixels(targetCrop, full[2], full[3]);
       const body = await encode(draw(photo, frame, VISION_PREVIEW_EDGE), "image/jpeg", 0.86);
@@ -334,17 +357,31 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
       if (incomingCats.length > 0) {
         setSuggestions(prev => ({ ...prev, category_slugs: incomingCats, category_slug: incomingCats[0] }));
       }
-      const mapped = results.map(b => ({ ...b, ...unmapRectFromCrop(b, targetCrop) }));
+      // The AI lists characters in reading order; remember it before ranking by confidence.
+      const mapped = results.map(b => ({ ...b, ...unmapRectFromCrop(b, targetCrop), seq: nextSeq.current++ }));
       // The scan was started on targetCrop; keep only boxes still inside the crop the user has now.
       const kept = mapped.filter(b => centerInCrop(b, photoCropRef.current));
-      // Don't auto-select if the collector already has boxes selected or started drawing.
-      const incoming = initialSuggestions(kept, nextId.current === 1)
+      // Skip boxes already on the photo (from an earlier run or drawn while waiting).
+      const before = boxesRef.current;
+      const fresh = withoutDuplicates(kept, before);
+      const firstRun = before.length === 0;
+      const incoming = initialSuggestions(fresh, true)
         .map(b => ({ ...b, id: nextId.current++, raw: b.text, vision: true }));
-      originalBoxes.current = incoming;
-      setBoxes(previous => [...previous, ...incoming]);
-      setMessage(kept.length ? "" : results.length
-        ? t(locale, "collect.noTextInCrop")
-        : t(locale, "collect.noText"));
+      // The first automatic run is the baseline for "unsaved changes"; later runs are edits.
+      if (firstRun) originalBoxes.current = incoming;
+      setBoxes(previous => [...previous, ...withoutDuplicates(incoming, previous)]);
+      const picked = incoming.filter(b => b.selected).length;
+      const small = incoming.filter(b => !b.selected && !visibleAt(b, 1)).length;
+      setMessage(
+        incoming.length
+          ? t(locale, "collect.aiFound", { found: incoming.length, selected: picked })
+            + (small ? t(locale, "collect.aiHiddenSmall", { count: small }) : "")
+          : kept.length
+            ? t(locale, "collect.aiNoNew")
+            : results.length
+              ? t(locale, "collect.noTextInCrop")
+              : t(locale, "collect.noText"),
+      );
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
       if (err instanceof Error && err.name === "QuotaExceeded") {
@@ -355,6 +392,12 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
         setMessage(t(locale, "collect.aiUnavailable"));
       }
     }
+  }
+
+  function cancelAi() {
+    aiAbort.current?.abort();
+    aiAbort.current = null;
+    setMessage(t(locale, "collect.aiCancelled"));
   }
 
   useEffect(() => {
@@ -452,7 +495,7 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
     if (!edit) return;
     const nextBoxes = commitEdit();
     if (!nextBoxes) return;
-    const neighbor = selectedNeighbor(nextBoxes.filter(b => b.selected), edit.id, step);
+    const neighbor = selectedNeighbor(inReadingOrder(nextBoxes), edit.id, step);
     if (neighbor) setEdit(neighbor);
   }
 
@@ -460,7 +503,7 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
     if (!edit) return;
     const nextBoxes = commitEdit();
     if (!nextBoxes) return;
-    const neighbor = selectedNeighbor(nextBoxes.filter(b => b.selected), edit.id, 1);
+    const neighbor = selectedNeighbor(inReadingOrder(nextBoxes), edit.id, 1);
     if (neighbor) setEdit(neighbor);
     else back();
   }
@@ -637,9 +680,23 @@ function Workspace({ photo, source, choices, change, draft, locale, mode = "edit
         <Preview photo={photo} frame={displayFrame} locale={locale} />
       </PhotoBoard>
       <aside className={`review${edit ? " is-editing" : ""}`}>
-        <p role="status" className={recognizing ? "recognizing" : undefined}>
-          {recognizing ? <strong>{t(locale, "collect.recognizing")}</strong> : message}
-        </p>
+        {recognizing ? (
+          <div role="status" className="recognizing">
+            <strong>
+              {t(locale, "collect.recognizing")}
+              {aiStartedAt && <Elapsed since={aiStartedAt} locale={locale} />}
+            </strong>
+            <span>{t(locale, "collect.recognizingHint")}</span>
+            <button type="button" onClick={cancelAi}>{t(locale, "collect.aiCancel")}</button>
+          </div>
+        ) : (
+          <p role="status">{message}</p>
+        )}
+        {choices.ai.enabled && !recognizing && !edit && !cropping && isCropped(photoCrop) && selected.length > 0 && (
+          <button type="button" className="ai-rerun" onClick={() => void runAi(photoCrop)}>
+            {t(locale, "collect.aiCrop")}
+          </button>
+        )}
         {choices.ai.enabled && <p className="fine">{t(locale, "collect.aiDisclaimer")}</p>}
         {edit && <div className="adjust">
           <h2>{t(locale, "collect.editGlyph")}{editIndex >= 0 ? ` · ${editIndex + 1} / ${selected.length}` : ""}</h2>

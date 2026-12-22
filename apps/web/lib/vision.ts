@@ -80,6 +80,52 @@ export function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/**
+ * Parse the model's JSON reply. Busy photos can make the model stop mid-reply
+ * (token limit), leaving invalid JSON; in that case keep every complete item
+ * rather than discarding the whole scan.
+ */
+export function parseVisionJson(content: string, finishReason?: string): unknown {
+  try {
+    return JSON.parse(content);
+  } catch (err) {
+    const salvaged = salvageItems(content);
+    if (!salvaged) {
+      const why = finishReason ? ` (finish_reason=${finishReason})` : "";
+      throw new Error(`${err instanceof Error ? err.message : String(err)}${why}`);
+    }
+    console.log(JSON.stringify({ event: "vision_truncated", finish_reason: finishReason ?? null, items: salvaged.items.length }));
+    return salvaged;
+  }
+}
+
+function salvageItems(content: string): { category_slugs: unknown[]; items: unknown[] } | null {
+  const start = content.indexOf('"items"');
+  const open = start < 0 ? -1 : content.indexOf("[", start);
+  if (open < 0) return null;
+  const items: unknown[] = [];
+  let depth = 0, inString = false, escaped = false, objectStart = -1;
+  for (let i = open + 1; i < content.length; i++) {
+    const ch = content[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") { if (depth++ === 0) objectStart = i; }
+    else if (ch === "}" && depth > 0 && --depth === 0) {
+      try { items.push(JSON.parse(content.slice(objectStart, i + 1))); } catch { /* skip a malformed item */ }
+    } else if (ch === "]" && depth === 0) break;
+  }
+  if (!items.length) return null;
+  const cats = content.match(/"category_slugs"\s*:\s*(\[[^\]]*\])/);
+  let category_slugs: unknown[] = [];
+  try { category_slugs = cats ? JSON.parse(cats[1]) : []; } catch { /* ignore */ }
+  return { category_slugs, items };
+}
+
 async function callOpenRouter(params: {
   base64Jpeg: string;
   apiKey: string;
@@ -113,10 +159,11 @@ async function callOpenRouter(params: {
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 240);
     throw new Error(`OpenRouter returned ${response.status} for ${params.model}${detail ? `: ${detail}` : ""}`);
   }
-  const result = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  const result = (await response.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
   const content = result.choices?.[0]?.message?.content;
   if (!content) throw new Error("Empty OpenRouter response");
-  const data = JSON.parse(content) as { category_slugs?: unknown; category_slug?: unknown; items?: unknown };
+  const finish = result.choices?.[0]?.finish_reason;
+  const data = parseVisionJson(content, finish) as { category_slugs?: unknown; category_slug?: unknown; items?: unknown };
   const boxes = fromVision(data);
   const rawCats = Array.isArray(data.category_slugs)
     ? data.category_slugs
